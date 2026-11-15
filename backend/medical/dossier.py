@@ -1,0 +1,122 @@
+"""Atomic patient dossier used by the Flutter client."""
+import json
+from django.db import transaction
+from rest_framework import serializers, status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from drf_spectacular.utils import extend_schema
+from accounts.models import User
+from accounts.permissions import IsPatient
+from .models import PatientProfile, PatientDisease, Disease, HealthHistory, DossierCollection
+from .serializers import PatientProfileSerializer, HealthHistorySerializer
+
+
+class DossierHistorySerializer(HealthHistorySerializer):
+    id = serializers.IntegerField(min_value=1, required=False)
+
+
+class DossierWriteSerializer(serializers.Serializer):
+    revision = serializers.IntegerField(min_value=0)
+    profile = PatientProfileSerializer(required=False)
+    diseases = serializers.ListField(child=serializers.SlugField(), allow_empty=False, required=False)
+    history = DossierHistorySerializer(many=True, required=False)
+    collections = serializers.DictField(
+        child=serializers.ListField(child=serializers.DictField()), required=False)
+
+    def validate_collections(self, value):
+        allowed = {'treatments', 'reminders', 'documents', 'reminderEvents',
+                   'measures', 'questions', 'requests', 'preferences'}
+        if set(value) - allowed:
+            raise serializers.ValidationError('Collection invalide.')
+        if len(json.dumps(value).encode('utf-8')) > 24 * 1024 * 1024:
+            raise serializers.ValidationError('Documents trop volumineux. Réduisez la taille des images.')
+        return value
+
+    def validate_diseases(self, value):
+        if len(value) != len(set(value)) or Disease.objects.filter(code__in=value).count() != len(value):
+            raise serializers.ValidationError('Sélection de maladies invalide.')
+        return value
+
+    def validate_profile(self, value):
+        routes = {'', '/diseases', '/general-info', '/history-allergies', '/treatments-setup',
+                  '/tracking-settings', '/documents-onboarding', '/consent', '/ready'}
+        if value.get('onboarding_route', '') not in routes:
+            raise serializers.ValidationError('Étape du dossier invalide.')
+        details = value.get('tracking_details', {})
+        if not isinstance(details, dict) or len(str(details)) > 12000:
+            raise serializers.ValidationError('Informations de suivi invalides.')
+        return value
+
+    def validate_history(self, value):
+        ids = [row['id'] for row in value if 'id' in row]
+        owned = HealthHistory.objects.filter(patient=self.context['request'].user, pk__in=ids).count()
+        if len(ids) != len(set(ids)) or owned != len(ids):
+            raise serializers.ValidationError('Antécédent inaccessible ou dupliqué.')
+        for row in value:
+            details = row.get('details', {})
+            if not isinstance(details, dict) or len(str(details)) > 16000:
+                raise serializers.ValidationError('Antécédent invalide.')
+        return value
+
+
+class DossierReadSerializer(serializers.Serializer):
+    revision = serializers.IntegerField()
+    profile = PatientProfileSerializer()
+    diseases = serializers.ListField(child=serializers.SlugField())
+    history = HealthHistorySerializer(many=True)
+    collections = serializers.DictField()
+
+
+class DossierView(APIView):
+    permission_classes = [IsPatient]
+
+    def snapshot(self, user, profile):
+        return {
+            'revision': profile.dossier_revision,
+            'profile': PatientProfileSerializer(profile).data,
+            'diseases': list(PatientDisease.objects.filter(patient=user, active=True)
+                             .values_list('disease__code', flat=True)),
+            'history': HealthHistorySerializer(HealthHistory.objects.filter(patient=user).order_by('pk'), many=True).data,
+            'collections': dict(DossierCollection.objects.filter(patient=user).values_list('key', 'records')),
+        }
+
+    @extend_schema(responses={200: DossierReadSerializer})
+    @transaction.atomic
+    def get(self, request):
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        profile, _ = PatientProfile.objects.get_or_create(user=user)
+        return Response(self.snapshot(user, profile))
+
+    @extend_schema(request=DossierWriteSerializer, responses={200: DossierReadSerializer})
+    @transaction.atomic
+    def patch(self, request):
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        profile, _ = PatientProfile.objects.get_or_create(user=user)
+        serializer = DossierWriteSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        if values.get('revision') != profile.dossier_revision:
+            return Response({'detail': 'Le dossier a changé. Reconnectez-vous pour récupérer sa dernière version.'},
+                            status=status.HTTP_409_CONFLICT)
+        for key, value in values.get('profile', {}).items():
+            setattr(profile, key, value)
+        if 'diseases' in values:
+            selected = Disease.objects.filter(code__in=values['diseases'])
+            PatientDisease.objects.filter(patient=user).exclude(disease__in=selected).update(active=False)
+            for disease in selected:
+                PatientDisease.objects.update_or_create(patient=user, disease=disease, defaults={'active': True})
+        if 'history' in values:
+            rows = values['history']
+            retained_ids = [row['id'] for row in rows if 'id' in row]
+            HealthHistory.objects.filter(patient=user).exclude(pk__in=retained_ids).delete()
+            for row in rows:
+                record_id = row.pop('id', None)
+                if record_id is None:
+                    HealthHistory.objects.create(patient=user, **row)
+                else:
+                    HealthHistory.objects.filter(patient=user, pk=record_id).update(**row)
+        for key, records in values.get('collections', {}).items():
+            DossierCollection.objects.update_or_create(patient=user, key=key, defaults={'records': records})
+        profile.dossier_revision += 1
+        profile.save()
+        return Response(self.snapshot(user, profile))

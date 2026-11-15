@@ -1,0 +1,31 @@
+﻿{
+    "version":  "0.2.0",
+    "configurations":  [
+                           {
+                               "name":  "MediSuivi Web + Django local",
+                               "request":  "launch",
+                               "type":  "dart",
+                               "program":  "lib/main.dart",
+                               "deviceId":  "chrome",
+                               "toolArgs":  [
+                                                "--web-port=7357",
+                                                "--web-hostname=localhost",
+                                                "--dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1/",
+                                                "--dart-define=DEMO_MODE=false"
+                                            ],
+                               "preLaunchTask":  "MediSuivi : démarrer Django"
+                           },
+                           {
+                               "name":  "MediSuivi - Demo sans identifiants",
+                               "request":  "launch",
+                               "type":  "dart",
+                               "program":  "lib/main.dart",
+                               "deviceId":  "chrome",
+                               "toolArgs":  [
+                                                "--web-port=7357",
+                                                "--web-hostname=localhost",
+                                                "--dart-define=DEMO_MODE=true"
+                                            ]
+                           }
+                       ]
+}

@@ -1,0 +1,304 @@
+ .gitignore                                         |   82 [32m+[m
+ .metadata                                          |   45 [32m+[m
+ .vscode/launch.json                                |   31 [32m+[m
+ .vscode/tasks.json                                 |   12 [32m+[m
+ AUTH_INTEGRATION.md                                |  202 [32m++[m
+ BENCHMARK_ANALYSIS.md                              |   92 [32m+[m
+ BUTTON_DISPLAY_REVIEW.md                           |   32 [32m+[m
+ CARE_PLAN.md                                       |   45 [32m+[m
+ CONFORMITE.md                                      |   51 [32m+[m
+ ERROR_REVIEW.md                                    |   23 [32m+[m
+ FIGMA_REVIEW.md                                    |   53 [32m+[m
+ IMPLEMENTATION.md                                  |   67 [32m+[m
+ MAQUETTE_VERIFICATION.md                           |   41 [32m+[m
+ MODERATION_DISPLAY.md                              |   20 [32m+[m
+ README.md                                          |   19 [32m+[m
+ USABILITY_IMPROVEMENTS.md                          |   38 [32m+[m
+ analysis_options.yaml                              |   38 [32m+[m
+ android/.gitignore                                 |   14 [32m+[m
+ android/app/build.gradle.kts                       |   49 [32m+[m
+ android/app/src/debug/AndroidManifest.xml          |    8 [32m+[m
+ android/app/src/main/AndroidManifest.xml           |   49 [32m+[m
+ .../kotlin/com/example/medsuiviv1/MainActivity.kt  |    5 [32m+[m
+ .../main/res/drawable-v21/launch_background.xml    |   12 [32m+[m
+ .../src/main/res/drawable/launch_background.xml    |   12 [32m+[m
+ .../app/src/main/res/mipmap-hdpi/ic_launcher.png   |  Bin [31m0[m -> [32m544[m bytes
+ .../app/src/main/res/mipmap-mdpi/ic_launcher.png   |  Bin [31m0[m -> [32m442[m bytes
+ .../app/src/main/res/mipmap-xhdpi/ic_launcher.png  |  Bin [31m0[m -> [32m721[m bytes
+ .../app/src/main/res/mipmap-xxhdpi/ic_launcher.png |  Bin [31m0[m -> [32m1031[m bytes
+ .../src/main/res/mipmap-xxxhdpi/ic_launcher.png    |  Bin [31m0[m -> [32m1443[m bytes
+ android/app/src/main/res/values-night/styles.xml   |   18 [32m+[m
+ android/app/src/main/res/values/styles.xml         |   18 [32m+[m
+ android/app/src/profile/AndroidManifest.xml        |    7 [32m+[m
+ android/build.gradle.kts                           |   24 [32m+[m
+ android/gradle.properties                          |    6 [32m+[m
+ android/gradle/wrapper/gradle-wrapper.properties   |    5 [32m+[m
+ android/settings.gradle.kts                        |   26 [32m+[m
+ assets/figma/13efbf2085620ed2.svg                  |    5 [32m+[m
+ assets/figma/15ff4dda01c92f4a.svg                  |    5 [32m+[m
+ assets/figma/1f6b6d0d9fb83fd4.svg                  |   15 [32m+[m
+ assets/figma/2216b1a2246cefe5.svg                  |    3 [32m+[m
+ assets/figma/271fa2f29bc7bc93.svg                  |    6 [32m+[m
+ assets/figma/28a3a6cc567e5af8.svg                  |    5 [32m+[m
+ assets/figma/2e863bd83a7af9e2.svg                  |    5 [32m+[m
+ assets/figma/334d5abd78175317.svg                  |   15 [32m+[m
+ assets/figma/399f4751ea4202ea.svg                  |    5 [32m+[m
+ assets/figma/4ae04275267f2b07.svg                  |    6 [32m+[m
+ assets/figma/5328a82a5230f69f.svg                  |    5 [32m+[m
+ assets/figma/539c67a399ee7c67.svg                  |    6 [32m+[m
+ assets/figma/65de88b4db4f2b80.svg                  |    5 [32m+[m
+ assets/figma/774fcf0558f1771d.svg                  |    5 [32m+[m
+ assets/figma/7cef9f7b9cbc51d7.svg                  |    5 [32m+[m
+ assets/figma/862af95d458583c0.svg                  |    5 [32m+[m
+ assets/figma/b38f591a43cfe7e9.svg                  |    6 [32m+[m
+ assets/figma/e2a93396e6416864.svg                  |    5 [32m+[m
+ assets/figma/e7cbd424ea1da82d.svg                  |    6 [32m+[m
+ assets/figma/e96885bd54d582d4.svg                  |    6 [32m+[m
+ assets/figma/ea45003ecc36bb65.svg                  |    5 [32m+[m
+ assets/figma/ff8582e8ca1ad44c.svg                  |    5 [32m+[m
+ assets/figma/manifest.json                         |  303 [32m++[m
+ assets/fonts/Inter-OFL.txt                         |   93 [32m+[m
+ assets/fonts/Inter.ttf                             |  Bin [31m0[m -> [32m876576[m bytes
+ assets/fonts/NotoSansArabic-OFL.txt                |   93 [32m+[m
+ assets/fonts/NotoSansArabic.ttf                    |  Bin [31m0[m -> [32m844676[m bytes
+ backend/.env.example                               |   18 [32m+[m
+ backend/.gitignore                                 |    9 [32m+[m
+ backend/README.md                                  |  140 [32m+[m
+ backend/accounts/__init__.py                       |    0
+ backend/accounts/admin.py                          |   18 [32m+[m
+ backend/accounts/apps.py                           |    8 [32m+[m
+ backend/accounts/authentication.py                 |   18 [32m+[m
+ backend/accounts/migrations/0001_initial.py        |   64 [32m+[m
+ backend/accounts/migrations/__init__.py            |    0
+ backend/accounts/models.py                         |   56 [32m+[m
+ backend/accounts/permissions.py                    |   16 [32m+[m
+ backend/accounts/schema.py                         |    5 [32m+[m
+ backend/accounts/serializers.py                    |   93 [32m+[m
+ backend/accounts/services.py                       |   52 [32m+[m
+ backend/accounts/urls.py                           |   17 [32m+[m
+ backend/accounts/views.py                          |  212 [32m++[m
+ backend/compose.yaml                               |   18 [32m+[m
+ backend/config/__init__.py                         |    0
+ backend/config/asgi.py                             |    4 [32m+[m
+ backend/config/postgres_test_settings.py           |    3 [32m+[m
+ backend/config/settings.py                         |   88 [32m+[m
+ backend/config/test_settings.py                    |   11 [32m+[m
+ backend/config/urls.py                             |   13 [32m+[m
+ backend/config/wsgi.py                             |    4 [32m+[m
+ backend/docs/API.md                                |  161 [32m+[m
+ backend/docs/AUDIT.md                              |   51 [32m+[m
+ backend/docs/FRONTEND_ANALYSIS.md                  |   87 [32m+[m
+ backend/docs/LOCAL_SETUP.md                        |  112 [32m+[m
+ backend/docs/VALIDATION.md                         |   57 [32m+[m
+ backend/knowledge/__init__.py                      |    0
+ backend/knowledge/migrations/0001_initial.py       |   40 [32m+[m
+ backend/knowledge/migrations/__init__.py           |    0
+ backend/knowledge/models.py                        |   20 [32m+[m
+ backend/knowledge/serializers.py                   |   41 [32m+[m
+ backend/knowledge/urls.py                          |    6 [32m+[m
+ backend/knowledge/views.py                         |   88 [32m+[m
+ backend/manage.py                                  |    7 [32m+[m
+ backend/medical/__init__.py                        |    0
+ backend/medical/admin.py                           |    3 [32m+[m
+ backend/medical/migrations/0001_initial.py         |  156 [32m+[m
+ backend/medical/migrations/0002_catalog.py         |   28 [32m+[m
+ backend/medical/migrations/__init__.py             |    0
+ backend/medical/models.py                          |  115 [32m+[m
+ backend/medical/serializers.py                     |  175 [32m++[m
+ backend/medical/urls.py                            |   13 [32m+[m
+ backend/medical/views.py                           |  138 [32m+[m
+ backend/openapi.yaml                               | 3194 [32m++++++++++++++++++++[m
+ backend/questions/__init__.py                      |    0
+ backend/questions/migrations/0001_initial.py       |   93 [32m+[m
+ backend/questions/migrations/__init__.py           |    0
+ backend/questions/models.py                        |   67 [32m+[m
+ backend/questions/serializers.py                   |  115 [32m+[m
+ backend/questions/services.py                      |  129 [32m+[m
+ backend/questions/urls.py                          |    5 [32m+[m
+ backend/questions/views.py                         |  130 [32m+[m
+ backend/requirements-lock.txt                      |   20 [32m+[m
+ backend/requirements.txt                           |    7 [32m+[m
+ backend/tests/__init__.py                          |    0
+ backend/tests/test_api.py                          |  429 [32m+++[m
+ backend/tests/test_concurrency.py                  |   57 [32m+[m
+ backend/tests/test_flutter_auth.py                 |   47 [32m+[m
+ backend/tests/test_local_cors.py                   |   31 [32m+[m
+ backend/tools/local_backend.py                     |  155 [32m+[m
+ backend/tools/test_postgres.py                     |   86 [32m+[m
+ docs/DESIGN_BENCHMARK.md                           |  137 [32m+[m
+ flutter_01.png                                     |    0
+ ios/.gitignore                                     |   34 [32m+[m
+ ios/Flutter/AppFrameworkInfo.plist                 |   24 [32m+[m
+ ios/Flutter/Debug.xcconfig                         |    1 [32m+[m
+ ios/Flutter/Release.xcconfig                       |    1 [32m+[m
+ ios/Runner.xcodeproj/project.pbxproj               |  647 [32m++++[m
+ .../project.xcworkspace/contents.xcworkspacedata   |    7 [32m+[m
+ .../xcshareddata/IDEWorkspaceChecks.plist          |    8 [32m+[m
+ .../xcshareddata/WorkspaceSettings.xcsettings      |    8 [32m+[m
+ .../xcshareddata/xcschemes/Runner.xcscheme         |  119 [32m+[m
+ ios/Runner.xcworkspace/contents.xcworkspacedata    |    7 [32m+[m
+ .../xcshareddata/IDEWorkspaceChecks.plist          |    8 [32m+[m
+ .../xcshareddata/WorkspaceSettings.xcsettings      |    8 [32m+[m
+ ios/Runner/AppDelegate.swift                       |   16 [32m+[m
+ .../AppIcon.appiconset/Contents.json               |  122 [32m+[m
+ .../AppIcon.appiconset/Icon-App-1024x1024@1x.png   |  Bin [31m0[m -> [32m10932[m bytes
+ .../AppIcon.appiconset/Icon-App-20x20@1x.png       |  Bin [31m0[m -> [32m295[m bytes
+ .../AppIcon.appiconset/Icon-App-20x20@2x.png       |  Bin [31m0[m -> [32m406[m bytes
+ .../AppIcon.appiconset/Icon-App-20x20@3x.png       |  Bin [31m0[m -> [32m450[m bytes
+ .../AppIcon.appiconset/Icon-App-29x29@1x.png       |  Bin [31m0[m -> [32m282[m bytes
+ .../AppIcon.appiconset/Icon-App-29x29@2x.png       |  Bin [31m0[m -> [32m462[m bytes
+ .../AppIcon.appiconset/Icon-App-29x29@3x.png       |  Bin [31m0[m -> [32m704[m bytes
+ .../AppIcon.appiconset/Icon-App-40x40@1x.png       |  Bin [31m0[m -> [32m406[m bytes
+ .../AppIcon.appiconset/Icon-App-40x40@2x.png       |  Bin [31m0[m -> [32m586[m bytes
+ .../AppIcon.appiconset/Icon-App-40x40@3x.png       |  Bin [31m0[m -> [32m862[m bytes
+ .../AppIcon.appiconset/Icon-App-60x60@2x.png       |  Bin [31m0[m -> [32m862[m bytes
+ .../AppIcon.appiconset/Icon-App-60x60@3x.png       |  Bin [31m0[m -> [32m1674[m bytes
+ .../AppIcon.appiconset/Icon-App-76x76@1x.png       |  Bin [31m0[m -> [32m762[m bytes
+ .../AppIcon.appiconset/Icon-App-76x76@2x.png       |  Bin [31m0[m -> [32m1226[m bytes
+ .../AppIcon.appiconset/Icon-App-83.5x83.5@2x.png   |  Bin [31m0[m -> [32m1418[m bytes
+ .../LaunchImage.imageset/Contents.json             |   23 [32m+[m
+ .../LaunchImage.imageset/LaunchImage.png           |  Bin [31m0[m -> [32m68[m bytes
+ .../LaunchImage.imageset/LaunchImage@2x.png        |  Bin [31m0[m -> [32m68[m bytes
+ .../LaunchImage.imageset/LaunchImage@3x.png        |  Bin [31m0[m -> [32m68[m bytes
+ .../Assets.xcassets/LaunchImage.imageset/README.md |    5 [32m+[m
+ ios/Runner/Base.lproj/LaunchScreen.storyboard      |   37 [32m+[m
+ ios/Runner/Base.lproj/Main.storyboard              |   26 [32m+[m
+ ios/Runner/Info.plist                              |   72 [32m+[m
+ ios/Runner/Runner-Bridging-Header.h                |    1 [32m+[m
+ ios/Runner/SceneDelegate.swift                     |    6 [32m+[m
+ ios/RunnerTests/RunnerTests.swift                  |   12 [32m+[m
+ lib/app.dart                                       |  191 [32m++[m
+ lib/core/allergen_catalog.dart                     |   64 [32m+[m
+ lib/core/app_language.dart                         |   30 [32m+[m
+ lib/core/app_store.dart                            |  234 [32m++[m
+ lib/core/ar_catalog.dart                           |  781 [32m+++++[m
+ lib/core/auth_service.dart                         |  364 [32m+++[m
+ lib/core/care_plan.dart                            |  185 [32m++[m
+ lib/core/health_summary.dart                       |   72 [32m+[m
+ lib/core/measurement_format.dart                   |   38 [32m+[m
+ lib/core/medical_workflow.dart                     |  291 [32m++[m
+ lib/core/search_text.dart                          |   39 [32m+[m
+ lib/core/theme/app_colors.dart                     |   20 [32m+[m
+ lib/core/theme/app_theme.dart                      |  276 [32m++[m
+ lib/core/treatment_details.dart                    |   65 [32m+[m
+ lib/core/widgets/figma_icon.dart                   |  377 [32m+++[m
+ lib/core/widgets/language_button.dart              |   26 [32m+[m
+ lib/core/widgets/ms_bottom_nav.dart                |  137 [32m+[m
+ lib/core/widgets/ms_components.dart                |  506 [32m++++[m
+ lib/core/widgets/ms_page.dart                      |  214 [32m++[m
+ lib/core/widgets/ms_request_card.dart              |   70 [32m+[m
+ lib/core/widgets/navigation_buttons.dart           |   24 [32m+[m
+ lib/core/widgets/startup_error.dart                |   64 [32m+[m
+ lib/features/shared/care_plan_screen.dart          |  740 [32m+++++[m
+ lib/features/shared/chat_screen.dart               |    1 [32m+[m
+ lib/features/shared/disease_selection_screen.dart  |  198 [32m++[m
+ lib/features/shared/doctor_screen.dart             |  596 [32m++++[m
+ lib/features/shared/family_history_dialog.dart     |  203 [32m++[m
+ lib/features/shared/faq_screen.dart                |  134 [32m+[m
+ lib/features/shared/health_summary_screen.dart     |  177 [32m++[m
+ lib/features/shared/medical_history_dialog.dart    |  379 [32m+++[m
+ lib/features/shared/patient_dashboard.dart         |  421 [32m+++[m
+ lib/features/shared/prescription_camera.dart       |  214 [32m++[m
+ lib/features/shared/question_assistant.dart        |  226 [32m++[m
+ lib/features/shared/screen_runtime.dart            | 1892 [32m++++++++++++[m
+ lib/features/shared/spec_screen.dart               |  400 [32m+++[m
+ lib/features/shared/tracking_screen.dart           |  618 [32m++++[m
+ lib/features/shared/workflow_screen.dart           |  660 [32m++++[m
+ lib/features/specs/doctor_specs.dart               |  217 [32m++[m
+ lib/features/specs/moderator_specs.dart            |  198 [32m++[m
+ lib/features/specs/onboarding_specs.dart           |  486 [32m+++[m
+ lib/features/specs/patient_specs.dart              |  560 [32m++++[m
+ lib/features/specs/screen_registry.dart            |   23 [32m+[m
+ lib/features/specs/screen_spec.dart                |  100 [32m+[m
+ lib/features/specs/spec_helpers.dart               |   93 [32m+[m
+ lib/features/specs/state_specs.dart                |  135 [32m+[m
+ lib/main.dart                                      |   27 [32m+[m
+ linux/.gitignore                                   |    1 [32m+[m
+ linux/CMakeLists.txt                               |  128 [32m+[m
+ linux/flutter/CMakeLists.txt                       |   88 [32m+[m
+ linux/flutter/generated_plugin_registrant.cc       |   15 [32m+[m
+ linux/flutter/generated_plugin_registrant.h        |   15 [32m+[m
+ linux/flutter/generated_plugins.cmake              |   25 [32m+[m
+ linux/runner/CMakeLists.txt                        |   26 [32m+[m
+ linux/runner/main.cc                               |    6 [32m+[m
+ linux/runner/my_application.cc                     |  148 [32m+[m
+ linux/runner/my_application.h                      |   21 [32m+[m
+ macos/.gitignore                                   |    7 [32m+[m
+ macos/Flutter/Flutter-Debug.xcconfig               |    1 [32m+[m
+ macos/Flutter/Flutter-Release.xcconfig             |    1 [32m+[m
+ macos/Flutter/GeneratedPluginRegistrant.swift      |   16 [32m+[m
+ macos/Runner.xcodeproj/project.pbxproj             |  729 [32m+++++[m
+ .../xcshareddata/IDEWorkspaceChecks.plist          |    8 [32m+[m
+ .../xcshareddata/xcschemes/Runner.xcscheme         |  117 [32m+[m
+ macos/Runner.xcworkspace/contents.xcworkspacedata  |    7 [32m+[m
+ .../xcshareddata/IDEWorkspaceChecks.plist          |    8 [32m+[m
+ macos/Runner/AppDelegate.swift                     |   13 [32m+[m
+ .../AppIcon.appiconset/Contents.json               |   68 [32m+[m
+ .../AppIcon.appiconset/app_icon_1024.png           |  Bin [31m0[m -> [32m102994[m bytes
+ .../AppIcon.appiconset/app_icon_128.png            |  Bin [31m0[m -> [32m5680[m bytes
+ .../AppIcon.appiconset/app_icon_16.png             |  Bin [31m0[m -> [32m520[m bytes
+ .../AppIcon.appiconset/app_icon_256.png            |  Bin [31m0[m -> [32m14142[m bytes
+ .../AppIcon.appiconset/app_icon_32.png             |  Bin [31m0[m -> [32m1066[m bytes
+ .../AppIcon.appiconset/app_icon_512.png            |  Bin [31m0[m -> [32m36406[m bytes
+ .../AppIcon.appiconset/app_icon_64.png             |  Bin [31m0[m -> [32m2218[m bytes
+ macos/Runner/Base.lproj/MainMenu.xib               |  343 [32m+++[m
+ macos/Runner/Configs/AppInfo.xcconfig              |   14 [32m+[m
+ macos/Runner/Configs/Debug.xcconfig                |    2 [32m+[m
+ macos/Runner/Configs/Release.xcconfig              |    2 [32m+[m
+ macos/Runner/Configs/Warnings.xcconfig             |   13 [32m+[m
+ macos/Runner/DebugProfile.entitlements             |   12 [32m+[m
+ macos/Runner/Info.plist                            |   32 [32m+[m
+ macos/Runner/MainFlutterWindow.swift               |   15 [32m+[m
+ macos/Runner/Release.entitlements                  |    8 [32m+[m
+ macos/RunnerTests/RunnerTests.swift                |   12 [32m+[m
+ pubspec.lock                                       |  759 [32m+++++[m
+ pubspec.yaml                                       |  107 [32m+[m
+ test/auth_service_test.dart                        |  465 [32m+++[m
+ test/button_display_test.dart                      |  333 [32m++[m
+ test/care_plan_test.dart                           |  336 [32m++[m
+ test/demo_access_test.dart                         |   91 [32m+[m
+ test/design_review_test.dart                       |  147 [32m+[m
+ test/doctor_screen_test.dart                       |  102 [32m+[m
+ test/error_regressions_test.dart                   |   87 [32m+[m
+ test/figma_review_test.dart                        |  163 [32m+[m
+ test/health_summary_test.dart                      |  111 [32m+[m
+ test/live_auth_test.dart                           |  107 [32m+[m
+ test/localization_test.dart                        |  187 [32m++[m
+ test/medical_history_dialog_test.dart              |   99 [32m+[m
+ test/moderator_layout_test.dart                    |  132 [32m+[m
+ test/onboarding_regressions_test.dart              |  256 [32m++[m
+ test/patient_diseases_test.dart                    |  168 [32m+[m
+ test/prescription_camera_test.dart                 |  161 [32m+[m
+ test/specification_test.dart                       |  297 [32m++[m
+ test/usability_test.dart                           |  162 [32m+[m
+ tool/extract_translations.dart                     |   41 [32m+[m
+ tool/localize_renderers.dart                       |   85 [32m+[m
+ tools/figma_inventory.json                         | 1297 [32m++++++++[m
+ tools/review_figma.ps1                             |   25 [32m+[m
+ tools/start_backend.ps1                            |   30 [32m+[m
+ web/favicon.png                                    |  Bin [31m0[m -> [32m917[m bytes
+ web/icons/Icon-192.png                             |  Bin [31m0[m -> [32m5292[m bytes
+ web/icons/Icon-512.png                             |  Bin [31m0[m -> [32m8252[m bytes
+ web/icons/Icon-maskable-192.png                    |  Bin [31m0[m -> [32m5594[m bytes
+ web/icons/Icon-maskable-512.png                    |  Bin [31m0[m -> [32m20998[m bytes
+ web/index.html                                     |   50 [32m+[m
+ web/manifest.json                                  |   35 [32m+[m
+ windows/.gitignore                                 |   17 [32m+[m
+ windows/CMakeLists.txt                             |  108 [32m+[m
+ windows/flutter/CMakeLists.txt                     |  109 [32m+[m
+ windows/flutter/generated_plugin_registrant.cc     |   14 [32m+[m
+ windows/flutter/generated_plugin_registrant.h      |   15 [32m+[m
+ windows/flutter/generated_plugins.cmake            |   25 [32m+[m
+ windows/runner/CMakeLists.txt                      |   40 [32m+[m
+ windows/runner/Runner.rc                           |  121 [32m+[m
+ windows/runner/flutter_window.cpp                  |   71 [32m+[m
+ windows/runner/flutter_window.h                    |   33 [32m+[m
+ windows/runner/main.cpp                            |   43 [32m+[m
+ windows/runner/resource.h                          |   16 [32m+[m
+ windows/runner/resources/app_icon.ico              |  Bin [31m0[m -> [32m33772[m bytes
+ windows/runner/runner.exe.manifest                 |   14 [32m+[m
+ windows/runner/utils.cpp                           |   69 [32m+[m
+ windows/runner/utils.h                             |   19 [32m+[m
+ windows/runner/win32_window.cpp                    |  288 [32m++[m
+ windows/runner/win32_window.h                      |  102 [32m+[m
+ 303 files changed, 31430 insertions(+)
