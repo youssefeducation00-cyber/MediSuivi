@@ -321,6 +321,8 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             'assigned',
             'review',
             'answered',
+            'rejected',
+            'closed',
           ])
             if (code == 'all' || rows.any((r) => r['status'] == code))
               ChoiceChip(
@@ -903,9 +905,14 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
   Widget build(BuildContext context) {
     final role = AppStore.instance.role;
     final faq = widget.route == '/doctor/faq-validation';
+    final moderatorProfile = moderator && widget.route == '/moderator/activity';
     return MsPage(
       route: widget.route,
-      title: widget.route == '/patient/notifications'
+      title: moderatorProfile
+          ? tr('Profil modérateur', 'ملف المشرف')
+          : widget.route == '/moderator/request' && widget.questionId == null
+          ? tr('Demandes', 'الطلبات')
+          : widget.route == '/patient/notifications'
           ? tr('Notifications', 'الإشعارات')
           : faq
           ? tr('Validation FAQ', 'المصادقة على الأسئلة الشائعة')
@@ -929,8 +936,10 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           ? 2
           : faq
           ? 2
-          : widget.route == '/doctor/profile'
+          : widget.route == '/doctor/profile' || moderatorProfile
           ? 3
+          : moderator && widget.route != '/moderator/queue'
+          ? 1
           : 0,
       children: [
         OutlinedButton.icon(
@@ -949,7 +958,25 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             ),
           ),
         if (!loading && error == null) ...[
-          if (widget.route == '/doctor/profile')
+          if (moderatorProfile) ...[
+            MsInfoCard(
+              title: AuthService.instance.user?['email']?.toString(),
+              subtitle: tr('Modérateur', 'مشرف'),
+            ),
+            const SizedBox(height: 16),
+            Text(tr('Historique d’activité', 'سجل النشاط')),
+            if (rows.isEmpty)
+              Text(tr('Aucune activité disponible.', 'لا يوجد نشاط متاح.')),
+            for (final row in rows)
+              for (final event in row['events'] as List? ?? [])
+                ListTile(
+                  leading: const Icon(Icons.history),
+                  title: Text('${row['id']} · ${status(event['status'])}'),
+                  subtitle: Text(
+                    '${date(event['created_at'])}\n${event['detail'] ?? ''}',
+                  ),
+                ),
+          ] else if (widget.route == '/doctor/profile')
             MsInfoCard(
               title: AuthService.instance.user?['email']?.toString(),
               subtitle: tr(

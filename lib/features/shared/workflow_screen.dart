@@ -38,6 +38,12 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   void initState() {
     super.initState();
     selected = widget.questionId;
+    if (store.role == 'moderator' && selected != null) {
+      final request = flow.requests
+          .where((r) => r['id'] == selected)
+          .firstOrNull;
+      if (request != null) disease = request['disease'] as String;
+    }
     store.addListener(refresh);
   }
 
@@ -124,8 +130,10 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
                 : tr('Mes demandes', 'طلباتي')
           : widget.route == '/moderator/request'
           ? r == null
-                ? tr('Demande', 'طلب')
+                ? tr('Demandes', 'الطلبات')
                 : '${tr('Demande', 'طلب')} ${r['id']}'
+          : widget.route == '/moderator/activity'
+          ? tr('Profil modérateur', 'ملف المشرف')
           : tx(spec.title),
       subtitle: r == null ? null : r['id'] as String,
       showBack: widget.route != '/moderator/queue',
@@ -192,7 +200,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
               disease: request['disease'] as String,
               status: tx(request['status'] as String),
               onTap: () {
-                if (widget.route == '/moderator/queue') {
+                if (moderator) {
                   Navigator.of(
                     context,
                   ).pushNamed('/moderator/request', arguments: request['id']);
@@ -535,6 +543,17 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
             ),
         ],
         if (widget.route == '/moderator/activity') ...[
+          MsInfoCard(
+            title: tr(
+              'Modérateur · compte de démonstration',
+              'مشرف · حساب تجريبي',
+            ),
+            subtitle: tr('Mode démonstration', 'الوضع التجريبي'),
+          ),
+          const SizedBox(height: 16),
+          Text(tr('Historique d’activité', 'سجل النشاط')),
+          if (rows.isEmpty)
+            Text(tr('Aucune activité disponible.', 'لا يوجد نشاط متاح.')),
           for (final request in rows.reversed)
             MsCard(
               border: true,
