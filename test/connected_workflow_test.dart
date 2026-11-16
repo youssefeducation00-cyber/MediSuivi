@@ -111,6 +111,9 @@ void main() {
           };
           return json(question);
         }
+        if (path.endsWith('/translate/')) {
+          return json({'text': 'Traduction proposée', 'language': 'ar'});
+        }
         if (path.endsWith('/validate/')) {
           final body = jsonDecode(request.body) as Map;
           if (body['text'] != context['draft']['text'] ||
@@ -308,6 +311,55 @@ void main() {
         find.text('Service indisponible. Réessayez plus tard.'),
         findsOneWidget,
       );
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        'Réponse',
+      );
+      failSave = false;
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(context['draft']['text'], 'Réponse');
+    },
+  );
+
+  testWidgets(
+    'La traduction IA conserve le texte en cours et affiche sa proposition',
+    (tester) async {
+      store.role = 'doctor';
+      AuthService.instance.user = {'id': 22, 'role': 'specialist'};
+      context['ai_available'] = true;
+      context['ai_assistance_consent'] = true;
+      await tester.pumpWidget(
+        const MediSuiviApp(initialRoute: '/doctor/requests'),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.text('Question enregistrée sur le serveur'),
+      );
+      await tester.tap(find.text('Question enregistrée sur le serveur'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(TextField).first);
+      await tester.enterText(
+        find.byType(TextField).first,
+        'Texte non enregistré',
+      );
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pumpAndSettle();
+      final translate = find.widgetWithText(
+        OutlinedButton,
+        'Proposer une traduction dans la langue sélectionnée (IA)',
+      );
+      await tester.ensureVisible(translate);
+      await tester.tap(translate);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        'Texte non enregistré',
+      );
+      expect(find.text('Traduction proposée'), findsOneWidget);
+      expect(question['status'], 'assigned');
     },
   );
 

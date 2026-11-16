@@ -29,6 +29,7 @@ class MsBottomNav extends StatelessWidget {
         ('Suivi', Icons.monitor_heart_outlined, '/patient/tracking'),
         ('Questions', Icons.chat_bubble_outline_rounded, '/patient/ask'),
         ('Dossier', Icons.folder_outlined, '/patient/record'),
+        ('FAQ', Icons.help_outline_rounded, '/patient/faq'),
       ],
       NavKind.moderator => const [
         ('File', Icons.list_alt_rounded, '/moderator/queue'),

@@ -41,6 +41,8 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
         if user.role == 'patient':
             queryset = queryset.filter(patient=user)
         elif user.role == 'specialist':
+            if not user.professional_verified:
+                return queryset.none()
             queryset = queryset.filter(specialist=user, consent=True, status__in=['assigned', 'review', 'answered', 'closed'])
         elif user.role != 'moderator':
             return queryset.none()

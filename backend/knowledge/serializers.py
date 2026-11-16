@@ -12,7 +12,7 @@ def check_anonymized(question, answer, attested):
 class PublicFAQSerializer(serializers.ModelSerializer):
     class Meta:
         model = FAQEntry
-        fields = ['id', 'disease', 'question', 'answer', 'language', 'synonyms', 'published_at', 'review_on']
+        fields = ['id', 'disease', 'question', 'answer', 'language', 'synonyms', 'published_at', 'review_on', 'revision']
 
 
 class PrepareFAQSerializer(serializers.ModelSerializer):
@@ -41,3 +41,7 @@ class PublishFAQSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=['fr', 'ar'])
     anonymized = serializers.BooleanField()
     synonyms = serializers.ListField(child=serializers.CharField(max_length=80), max_length=20, required=False, default=list)
+
+
+class ReviseFAQSerializer(PublishFAQSerializer):
+    pass

@@ -712,6 +712,39 @@ paths:
               schema:
                 $ref: '#/components/schemas/PublicFAQ'
           description: ''
+  /api/v1/faq-proposals/{id}/revise/:
+    post:
+      operationId: v1_faq_proposals_revise_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this faq entry.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviseFAQ'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReviseFAQ'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReviseFAQ'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareFAQ'
+          description: ''
   /api/v1/faq/{id}/:
     get:
       operationId: v1_faq_retrieve
@@ -2328,6 +2361,9 @@ components:
     Draft:
       type: object
       properties:
+        expected_revision:
+          type: integer
+          minimum: 0
         text:
           type: string
           maxLength: 12000
@@ -2363,10 +2399,14 @@ components:
           type: string
           format: date-time
           readOnly: true
+        is_mine:
+          type: boolean
+          readOnly: true
       required:
       - action
       - created_at
       - id
+      - is_mine
       - status
     FAQSource:
       type: object
@@ -2574,6 +2614,9 @@ components:
     Moderate:
       type: object
       properties:
+        expected_revision:
+          type: integer
+          minimum: 0
         operation:
           $ref: '#/components/schemas/OperationEnum'
         detail:
@@ -3238,6 +3281,10 @@ components:
           type: string
           format: date
           nullable: true
+        revision:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
       required:
       - answer
       - disease
@@ -3409,6 +3456,34 @@ components:
       - challenge_id
       - code
       - password
+    ReviseFAQ:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 1
+        question:
+          type: string
+          maxLength: 4000
+        answer:
+          type: string
+          maxLength: 12000
+        language:
+          $ref: '#/components/schemas/LanguageCodeEnum'
+        anonymized:
+          type: boolean
+        synonyms:
+          type: array
+          items:
+            type: string
+            maxLength: 80
+          maxItems: 20
+      required:
+      - anonymized
+      - answer
+      - language
+      - question
+      - revision
     RoleEnum:
       enum:
       - patient

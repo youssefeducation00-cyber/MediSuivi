@@ -6,6 +6,7 @@ import '../../core/app_store.dart';
 import '../../core/auth_service.dart';
 import '../../core/medical_api.dart';
 import '../../core/measurement_format.dart';
+import '../../core/search_text.dart';
 import '../../core/widgets/ms_components.dart';
 import '../../core/widgets/ms_page.dart';
 import '../../core/widgets/ms_request_card.dart';
@@ -41,8 +42,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
   String? translationProposal, translationLanguage;
   String? error;
   int generation = 0;
-  int? category, specialist;
-  String language = 'fr', filter = 'all';
+  int? category, specialist, editorRevision;
+  String language = 'fr', filter = 'all', query = '';
+  int? diseaseFilter;
   final attested = <int>{};
   bool get patient => AppStore.instance.role == 'patient';
   bool get doctor => AppStore.instance.role == 'doctor';
@@ -77,7 +79,11 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
       error = null;
     });
     try {
-      final catalog = await api.catalog();
+      final catalog =
+          widget.route == '/doctor/profile' ||
+              widget.route == '/moderator/activity'
+          ? <Map<String, dynamic>>[]
+          : await api.catalog();
       List<Map<String, dynamic>> questions = [], directory = [], faq = [];
       Map<String, dynamic>? detail, data;
       if (widget.route == '/doctor/faq-validation') {
@@ -90,7 +96,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         } else {
           detail = await api.question(widget.questionId!);
           if (doctor) data = await api.context(widget.questionId!);
-          if (moderator) {
+          if (moderator &&
+              detail['consent'] == true &&
+              !['rejected', 'answered', 'closed'].contains(detail['status'])) {
             directory = (await api.specialists())
                 .where((s) => s['available'] == true)
                 .toList();
@@ -101,16 +109,24 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
       setState(() {
         diseases = catalog;
         rows = questions;
+        final previousRevision = question?['revision'];
         question = detail;
         contextData = data;
         specialists = directory;
         proposals = faq;
+        // An attestation belongs to the exact version shown before refresh.
+        attested.clear();
+        if (detail?['revision'] != previousRevision) {
+          translationProposal = null;
+          anonymizedReply = false;
+        }
         category = detail?['disease'] as int?;
         if (!specialists.any((s) => s['id'] == specialist)) specialist = null;
         if (resetEditor || !dirty) {
           final draft = data?['draft'] as Map?;
           reply.text = draft?['text'] as String? ?? '';
           language = draft?['language'] as String? ?? language;
+          editorRevision = detail?['revision'] as int?;
           dirty = false;
         }
       });
@@ -131,7 +147,10 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
     }
   }
 
-  Future<void> perform(Future<void> Function() operation) async {
+  Future<void> perform(
+    Future<void> Function() operation, {
+    bool resetEditor = false,
+  }) async {
     if (busy || loading) return;
     setState(() {
       busy = true;
@@ -139,13 +158,42 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
     });
     try {
       await operation();
-      await load(resetEditor: true);
+      if (!mounted) return;
+      await load(resetEditor: resetEditor);
+      if (mounted && error == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr('Action effectuée.', 'تمت العملية.'))),
+        );
+      }
     } catch (e) {
-      if (mounted) setState(() => error = uiError(e));
+      if (mounted) {
+        setState(() {
+          error = uiError(e);
+          if (e is AuthFailure && [401, 403, 404].contains(e.status)) {
+            question = null;
+            contextData = null;
+            rows = [];
+            proposals = [];
+            translationProposal = null;
+          }
+        });
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
+
+  Future<Map<String, dynamic>> transition(
+    String id,
+    String operation,
+    Map<String, dynamic> data,
+  ) => api.transition(id, operation, {
+    ...data,
+    if (operation == 'moderate' || operation == 'draft')
+      'expected_revision': operation == 'draft'
+          ? editorRevision
+          : question?['revision'],
+  });
 
   String diseaseName(dynamic id) => diseaseLabel(
     diseases.where((d) => d['id'] == id).firstOrNull?['name_fr'] as String? ??
@@ -164,10 +212,13 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
     String label,
     Future<void> Function() operation, {
     bool danger = false,
+    bool resetEditor = false,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: OutlinedButton(
-      onPressed: busy || loading ? null : () => perform(operation),
+      onPressed: busy || loading
+          ? null
+          : () => perform(operation, resetEditor: resetEditor),
       style: danger
           ? OutlinedButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
@@ -180,7 +231,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
     patient
         ? '/patient/validated-answer'
         : doctor
-        ? '/doctor/request'
+        ? (widget.route == '/doctor/context'
+              ? '/doctor/context'
+              : '/doctor/request')
         : '/moderator/request',
     arguments: row['id'],
   );
@@ -225,6 +278,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                 const SizedBox(height: 16),
                 TextField(
                   controller: questionText,
+                  onChanged: (_) => update(() {}),
                   maxLength: 4000,
                   decoration: InputDecoration(
                     labelText: tr('Question générale', 'سؤال عام'),
@@ -232,6 +286,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                 ),
                 TextField(
                   controller: answerText,
+                  onChanged: (_) => update(() {}),
                   minLines: 3,
                   maxLines: 8,
                   maxLength: 12000,
@@ -277,7 +332,10 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
               child: Text(tx('Annuler')),
             ),
             FilledButton(
-              onPressed: !accepted
+              onPressed:
+                  !accepted ||
+                      questionText.text.trim().isEmpty ||
+                      answerText.text.trim().isEmpty
                   ? null
                   : () => Navigator.pop(ctx, {
                       'disease': q['disease'],
@@ -307,9 +365,47 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
 
   List<Widget> requestList() {
     final visible = rows
-        .where((row) => filter == 'all' || row['status'] == filter)
+        .where(
+          (row) =>
+              (filter == 'all' || row['status'] == filter) &&
+              (diseaseFilter == null || row['disease'] == diseaseFilter) &&
+              matchesSearch(
+                '${row['id']} ${row['text']} ${diseaseName(row['disease'])}',
+                query,
+              ),
+        )
         .toList();
     return [
+      ExpansionTile(
+        title: Text(tr('Recherche et pathologie', 'البحث والمرض')),
+        children: [
+          TextField(
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              labelText: tr('Rechercher une demande', 'البحث عن طلب'),
+            ),
+            onChanged: (value) => setState(() => query = value),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            initialValue: diseaseFilter,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: tr('Pathologie', 'المرض')),
+            items: [
+              DropdownMenuItem<int>(value: null, child: Text(tx('Tout'))),
+              for (final d in diseases)
+                DropdownMenuItem(
+                  value: d['id'] as int,
+                  child: Text(diseaseName(d['id'])),
+                ),
+            ],
+            onChanged: (value) => setState(() => diseaseFilter = value),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Text('${visible.length} / ${rows.length} ${tr('demandes', 'طلبات')}'),
+      const SizedBox(height: 12),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -324,7 +420,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             'rejected',
             'closed',
           ])
-            if (code == 'all' || rows.any((r) => r['status'] == code))
+            if (code == 'all' ||
+                code == filter ||
+                rows.any((r) => r['status'] == code))
               ChoiceChip(
                 label: Text(code == 'all' ? tx('Tout') : status(code)),
                 selected: filter == code,
@@ -336,7 +434,12 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
       if (visible.isEmpty)
         MsEmptyState(
           icon: Icons.inbox_outlined,
-          title: tr('Aucune demande accessible.', 'لا توجد طلبات متاحة.'),
+          title: rows.isEmpty
+              ? tr('Aucune demande accessible.', 'لا توجد طلبات متاحة.')
+              : tr(
+                  'Aucune demande ne correspond aux filtres.',
+                  'لا توجد طلبات تطابق المرشحات.',
+                ),
           subtitle: tr(
             'Actualisez pour retrouver les demandes de votre compte.',
             'حدث الصفحة للاطلاع على طلبات حسابك.',
@@ -427,7 +530,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             ),
           ),
           action(tr('Envoyer la précision', 'إرسال التوضيح'), () async {
-            await api.transition(id, 'clarify', {'text': reason.text.trim()});
+            await transition(id, 'clarify', {'text': reason.text.trim()});
             reason.clear();
           }),
         ],
@@ -460,7 +563,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                 ],
               ),
             );
-            if (confirmed == true) await api.transition(id, 'revoke', {});
+            if (confirmed == true) await transition(id, 'revoke', {});
           }, danger: true),
         if (q['consent'] != true)
           MsInfoCard(
@@ -471,7 +574,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           ),
         if (q['status'] == 'answered')
           action(tr('Clôturer la demande', 'إغلاق الطلب'), () async {
-            await api.transition(id, 'close', {});
+            await transition(id, 'close', {});
           }),
       ],
       if (moderator) ...[
@@ -500,7 +603,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             onChanged: busy ? null : (v) => setState(() => category = v),
           ),
           action(tr('Enregistrer la catégorie', 'حفظ التصنيف'), () async {
-            await api.transition(id, 'moderate', {
+            await transition(id, 'moderate', {
               'operation': 'categorize',
               'disease_id': category,
             });
@@ -518,14 +621,14 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             ),
           ),
           action(tr('Demander une précision', 'طلب توضيح'), () async {
-            await api.transition(id, 'moderate', {
+            await transition(id, 'moderate', {
               'operation': 'clarify',
               'detail': reason.text.trim(),
             });
             reason.clear();
           }),
           action(tr('Rejeter avec ce motif', 'الرفض بهذا السبب'), () async {
-            await api.transition(id, 'moderate', {
+            await transition(id, 'moderate', {
               'operation': 'reject',
               'detail': reason.text.trim(),
             });
@@ -563,7 +666,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             action(
               tr('Affecter / réaffecter', 'تعيين / إعادة تعيين'),
               () async {
-                await api.transition(id, 'moderate', {
+                await transition(id, 'moderate', {
                   'operation': 'assign',
                   'specialist_id': specialist,
                 });
@@ -581,6 +684,18 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           ),
       ],
       if (doctor && contextData != null) ...[
+        if (approved != null &&
+            approved['revision'] == q['revision'] &&
+            ['answered', 'closed'].contains(q['status']))
+          MsCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('Réponse validée', 'إجابة مصادق عليها')),
+                SelectableText(approved['text'] as String),
+              ],
+            ),
+          ),
         MsInfoCard(
           title: tr('Contexte autorisé', 'المعلومات المسموح بها'),
           subtitle: tr(
@@ -674,6 +789,50 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
               labelText: tr('Nouvelle version à relire', 'نسخة جديدة للمراجعة'),
             ),
           ),
+          if (dirty && editorRevision != q['revision'])
+            MsInfoCard(
+              subtitle: tr(
+                'La version du serveur a changé. Copiez votre texte avant de recharger la version enregistrée.',
+                'تغيرت نسخة الخادم. انسخ نصك قبل إعادة تحميل النسخة المحفوظة.',
+              ),
+            ),
+          TextButton(
+            onPressed: busy
+                ? null
+                : () async {
+                    if (dirty) {
+                      final discard = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text(
+                            tr(
+                              'Abandonner les modifications ?',
+                              'تجاهل التعديلات؟',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: Text(tx('Annuler')),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: Text(tr('Recharger', 'إعادة التحميل')),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (discard != true || !mounted) return;
+                    }
+                    await load(resetEditor: true);
+                  },
+            child: Text(
+              tr(
+                'Recharger la version enregistrée',
+                'إعادة تحميل النسخة المحفوظة',
+              ),
+            ),
+          ),
           if (contextData!['ai_available'] == true &&
               contextData!['ai_assistance_consent'] == true) ...[
             CheckboxListTile(
@@ -762,11 +921,12 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           action(
             tr('Enregistrer une nouvelle version', 'حفظ نسخة جديدة'),
             () async {
-              await api.transition(id, 'draft', {
+              await transition(id, 'draft', {
                 'text': reply.text.trim(),
                 'language': language,
               });
             },
+            resetEditor: true,
           ),
           if (draft != null) ...[
             MsCard(
@@ -795,7 +955,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                       'احفظ التعديلات قبل المصادقة.',
                     );
                   }
-                  await api.transition(id, 'validate', {
+                  await transition(id, 'validate', {
                     'revision': draft['revision'],
                     'text': draft['text'],
                   });
@@ -938,10 +1098,25 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           ? 2
           : widget.route == '/doctor/profile' || moderatorProfile
           ? 3
+          : widget.route == '/doctor/context'
+          ? 1
           : moderator && widget.route != '/moderator/queue'
           ? 1
           : 0,
       children: [
+        if (moderatorProfile || widget.route == '/doctor/profile') ...[
+          MsInfoCard(
+            title: AuthService.instance.user?['email']?.toString(),
+            subtitle: [
+              '${AuthService.instance.user?['first_name'] ?? ''} ${AuthService.instance.user?['last_name'] ?? ''}'
+                  .trim(),
+              if (doctor)
+                AuthService.instance.user?['specialty']?.toString() ?? '',
+              doctor ? tr('Médecin', 'طبيب') : tr('Modérateur', 'مشرف'),
+            ].where((value) => value.isNotEmpty).join(' · '),
+          ),
+          const SizedBox(height: 16),
+        ],
         OutlinedButton.icon(
           onPressed: loading || busy ? null : load,
           icon: const Icon(Icons.refresh),
@@ -957,18 +1132,19 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
               subtitle: error,
             ),
           ),
-        if (!loading && error == null) ...[
+        if (!loading &&
+            (error == null ||
+                question != null ||
+                rows.isNotEmpty ||
+                proposals.isNotEmpty)) ...[
           if (moderatorProfile) ...[
-            MsInfoCard(
-              title: AuthService.instance.user?['email']?.toString(),
-              subtitle: tr('Modérateur', 'مشرف'),
-            ),
-            const SizedBox(height: 16),
             Text(tr('Historique d’activité', 'سجل النشاط')),
             if (rows.isEmpty)
               Text(tr('Aucune activité disponible.', 'لا يوجد نشاط متاح.')),
             for (final row in rows)
-              for (final event in row['events'] as List? ?? [])
+              for (final event in (row['events'] as List? ?? []).where(
+                (e) => e['is_mine'] == true,
+              ))
                 ListTile(
                   leading: const Icon(Icons.history),
                   title: Text('${row['id']} · ${status(event['status'])}'),
@@ -978,7 +1154,6 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                 ),
           ] else if (widget.route == '/doctor/profile')
             MsInfoCard(
-              title: AuthService.instance.user?['email']?.toString(),
               subtitle: tr(
                 'Compte professionnel contrôlé par le serveur. Seules les demandes attribuées avec consentement actif sont accessibles.',
                 'حساب مهني يتحقق منه الخادم. لا تتاح إلا الطلبات المعينة بموافقة سارية.',

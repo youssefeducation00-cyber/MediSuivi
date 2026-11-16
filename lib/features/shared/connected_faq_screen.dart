@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
 import '../../core/medical_api.dart';
+import '../../core/search_text.dart';
 import '../../core/widgets/ms_components.dart';
 import '../../core/widgets/ms_page.dart';
 import '../specs/screen_spec.dart';
+import 'faq_edit_dialog.dart';
 
 class ConnectedFaqScreen extends StatefulWidget {
   const ConnectedFaqScreen({super.key, required this.route});
@@ -19,7 +21,8 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
   final api = MedicalApi();
   final search = TextEditingController();
   Timer? debounce;
-  List<Map<String, dynamic>> diseases = [], entries = [];
+  List<Map<String, dynamic>> diseases = [], entries = [], proposals = [];
+  bool get moderator => widget.route.startsWith('/moderator/');
   String language = 'fr', disease = 'all';
   String? interfaceLanguage, error;
   bool loading = true;
@@ -53,10 +56,29 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
           if (search.text.trim().isNotEmpty) 'search': search.text.trim(),
         },
       );
+      final drafts = moderator
+          ? await api.proposals()
+          : <Map<String, dynamic>>[];
       if (mounted && ticket == generation) {
         setState(() {
           diseases = catalog;
           entries = results;
+          proposals = drafts
+              .where(
+                (entry) =>
+                    entry['language'] == language &&
+                    (disease == 'all' ||
+                        catalog.any(
+                          (d) =>
+                              d['code'] == disease &&
+                              d['id'] == entry['disease'],
+                        )) &&
+                    matchesSearch(
+                      '${entry['question']} ${entry['answer']} ${(entry['synonyms'] as List? ?? []).join(' ')}',
+                      search.text,
+                    ),
+              )
+              .toList();
         });
       }
     } catch (e) {
@@ -64,10 +86,42 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
         setState(() {
           error = uiError(e);
           entries = [];
+          proposals = [];
         });
       }
     } finally {
       if (mounted && ticket == generation) setState(() => loading = false);
+    }
+  }
+
+  Future<void> edit(Map<String, dynamic> entry) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => FaqEditDialog(
+        entry: entry,
+        onSave: (values) async {
+          await api.auth.api(
+            'faq-proposals/${entry['id']}/revise',
+            body: {...values, 'revision': entry['revision']},
+          );
+        },
+      ),
+    );
+    if (saved == true && mounted) {
+      await load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                'Modification transmise au médecin pour validation.',
+                'أُرسل التعديل إلى الطبيب للمصادقة.',
+              ),
+            ),
+          ),
+        );
+      }
     }
   }
 
@@ -90,8 +144,25 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
     navKind: widget.route.startsWith('/moderator/')
         ? NavKind.moderator
         : NavKind.patient,
-    navIndex: 2,
+    navIndex: moderator ? 2 : 4,
     children: [
+      if (moderator) ...[
+        MsInfoCard(
+          title: tr('Gestion des FAQ', 'إدارة الأسئلة الشائعة'),
+          subtitle: tr(
+            'Modifiez une FAQ ou préparez-en une depuis une demande répondue. Le médecin valide chaque publication.',
+            'عدّل سؤالاً شائعاً أو أعدّه انطلاقاً من طلب تمت الإجابة عنه. يصادق الطبيب على كل نشر.',
+          ),
+        ),
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).pushNamed('/moderator/queue'),
+          icon: const Icon(Icons.add),
+          label: Text(
+            tr('Préparer depuis une demande', 'إعداد انطلاقاً من طلب'),
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
       TextField(
         controller: search,
         maxLength: 200,
@@ -148,7 +219,7 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
       const SizedBox(height: 16),
       if (loading) const LinearProgressIndicator(),
       if (error != null) Semantics(liveRegion: true, child: Text(error!)),
-      if (!loading && error == null && entries.isEmpty)
+      if (!loading && error == null && entries.isEmpty && proposals.isEmpty)
         MsEmptyState(
           icon: Icons.search_off_outlined,
           title: tr(
@@ -161,10 +232,46 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
           ),
         ),
       if (!loading)
+        for (final entry in proposals)
+          Card(
+            child: ExpansionTile(
+              title: Text(entry['question'] as String),
+              trailing: IconButton(
+                onPressed: () => edit(entry),
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: tr('Modifier la FAQ', 'تعديل السؤال الشائع'),
+              ),
+              subtitle: Text(
+                tr(
+                  'En attente de validation du médecin',
+                  'في انتظار مصادقة الطبيب',
+                ),
+              ),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: SelectableText(entry['answer'] as String),
+                ),
+                TextButton.icon(
+                  onPressed: () => edit(entry),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(tr('Modifier la FAQ', 'تعديل السؤال الشائع')),
+                ),
+              ],
+            ),
+          ),
+      if (!loading)
         for (final entry in entries)
           Card(
             child: ExpansionTile(
               title: Text(entry['question'] as String),
+              trailing: moderator
+                  ? IconButton(
+                      onPressed: () => edit(entry),
+                      icon: const Icon(Icons.edit_outlined),
+                      tooltip: tr('Modifier la FAQ', 'تعديل السؤال الشائع'),
+                    )
+                  : null,
               subtitle: Text(
                 '${entry['language']} · ${tr('Publication', 'النشر')} : ${entry['published_at'].toString().split('T').first}',
               ),
@@ -173,6 +280,12 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
                   padding: const EdgeInsets.all(20),
                   child: SelectableText(entry['answer'] as String),
                 ),
+                if (moderator)
+                  TextButton.icon(
+                    onPressed: () => edit(entry),
+                    icon: const Icon(Icons.edit_outlined),
+                    label: Text(tr('Modifier la FAQ', 'تعديل السؤال الشائع')),
+                  ),
               ],
             ),
           ),
@@ -186,6 +299,12 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
         title: tx('Information générale uniquement'),
         subtitle: tx('Pour une situation personnelle, posez une question.'),
       ),
+      if (!moderator)
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).pushNamed('/patient/ask'),
+          icon: const Icon(Icons.chat_bubble_outline_rounded),
+          label: Text(tr('Poser une question', 'طرح سؤال')),
+        ),
     ],
   );
 }

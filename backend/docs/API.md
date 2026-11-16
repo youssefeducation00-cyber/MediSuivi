@@ -141,6 +141,7 @@ même transaction que l'enregistrement de la validation.
 | POST | `faq-proposals/` | Modérateur ; proposition anonymisée à partir d'une source validée |
 | GET | `faq-proposals/`, `faq-proposals/{id}/` | Modérateur ; spécialiste auteur pour ses propositions avec consentement actif |
 | POST | `faq-proposals/{id}/publish/` | Spécialiste auteur de la réponse source ; version exacte et attestation |
+| POST | `faq-proposals/{id}/revise/` | Modérateur ; modification d’une FAQ publiée ou en attente, avec nouvelle validation obligatoire |
 
 Préparation :
 
@@ -157,8 +158,15 @@ Publication :
 La validation de la réponse privée n'est jamais une publication automatique.
 Recherche FAQ : `?search=glycémie&disease=diabetes&language=fr`.
 Le modérateur prépare un texte général distinct ; il ne reçoit pas la réponse
-privée via `faq-source/`. Une proposition à corriger se recrée ; aucune modification
-silencieuse d'une FAQ déjà publiée n'est autorisée.
+privée via `faq-source/`. Pour corriger une FAQ, envoyer à `revise/` les champs
+`revision`, `question`, `answer`, `language`, `anonymized` et `synonyms`.
+La version doit être actuelle, la source encore autorisée et le contenu anonymisé.
+La révision augmente et la FAQ est retirée de la liste publique jusqu’à une nouvelle
+publication par le médecin. Une version périmée est refusée sans modifier le contenu.
+
+Flutter : le patient accède à `/patient/faq` depuis l’onglet FAQ ou le raccourci
+« FAQ médicale » de son accueil. Le modérateur retrouve les versions publiées et
+les propositions en attente dans `/moderator/faq`, avec un bouton de modification.
 # Dossier patient connecté
 
 ## Circuit connecté issu du dossier

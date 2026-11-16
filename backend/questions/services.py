@@ -24,10 +24,12 @@ def record(question, actor, action, detail=''):
 
 
 @transaction.atomic
-def moderate(question_id, actor, operation, detail='', specialist_id=None, disease_id=None):
+def moderate(question_id, actor, operation, detail='', specialist_id=None, disease_id=None, expected_revision=None):
     q = Question.objects.select_for_update().get(pk=question_id)
     if actor.role != 'moderator':
         raise PermissionDenied()
+    if expected_revision is not None and q.revision != expected_revision:
+        raise ValidationError('La demande a changé. Actualisez avant de continuer.')
     if q.status in ['rejected', 'answered', 'closed'] or not q.consent:
         raise ValidationError('Demande terminale ou consentement révoqué.')
     if operation in ['clarify', 'reject']:
@@ -104,9 +106,11 @@ def close(question_id, actor):
 
 
 @transaction.atomic
-def draft(question_id, actor, text, language):
+def draft(question_id, actor, text, language, expected_revision=None):
     q = Question.objects.select_for_update().get(pk=question_id)
     specialist_access(q, actor)
+    if expected_revision is not None and q.revision != expected_revision:
+        raise ValidationError('La demande a changé. Actualisez et relisez votre texte avant de continuer.')
     if q.status == 'closed' or not text.strip() or language not in ['fr', 'ar']:
         raise ValidationError('Brouillon non autorisé.')
     q.revision += 1

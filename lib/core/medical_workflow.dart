@@ -30,7 +30,7 @@ class MedicalWorkflow {
     bool consent,
   ) async {
     requireRole('patient');
-    if (text.trim().isEmpty || !consent) {
+    if (text.trim().isEmpty || text.trim().length > 4000 || !consent) {
       throw StateError('Question et consentement requis');
     }
     final id = 'Q-${DateTime.now().microsecondsSinceEpoch}';
@@ -63,19 +63,21 @@ class MedicalWorkflow {
       throw StateError('Action et motif requis');
     }
     final r = {...getRequest(id)};
-    if (['répondue', 'clôturée'].contains(r['status'])) {
+    if (r['consent'] != true ||
+        ['rejetée', 'répondue', 'clôturée'].contains(r['status'])) {
       throw StateError('Demande déjà traitée');
     }
     r['status'] = action;
+    r['draft'] = '';
+    r.remove('approved');
+    r['revision'] = (r['revision'] as int) + 1;
     if (action == 'affectée') {
       if (!['doctor-demo', 'doctor-demo-2'].contains(detail)) {
         throw StateError('Spécialiste démo non reconnu');
       }
       r['doctor'] = detail;
-      // Reassignment invalidates every prior draft and approval.
-      r['draft'] = '';
-      r.remove('approved');
-      r['revision'] = (r['revision'] as int) + 1;
+    } else {
+      r.remove('doctor');
     }
     r['events'] = [
       ...r['events'] as List,
@@ -89,11 +91,11 @@ class MedicalWorkflow {
     final r = getRequest(id);
     if (r['doctor'] != store.doctorId ||
         r['consent'] != true ||
-        [
-          'rejetée',
+        ![
+          'affectée',
+          'en validation',
+          'répondue',
           'clôturée',
-          'à préciser',
-          'soumise',
         ].contains(r['status'])) {
       throw StateError('Dossier non attribué ou consentement absent');
     }
@@ -102,7 +104,10 @@ class MedicalWorkflow {
 
   Future<void> draft(String id, String text, String language) async {
     final r = {...authorized(id)};
-    if (text.trim().isEmpty || !['fr', 'ar'].contains(language)) {
+    if (r['status'] == 'clôturée' ||
+        text.trim().isEmpty ||
+        text.trim().length > 12000 ||
+        !['fr', 'ar'].contains(language)) {
       throw StateError('Texte et langue requis');
     }
     r['draft'] = text.trim();
@@ -122,7 +127,8 @@ class MedicalWorkflow {
 
   Future<void> validate(String id, int revision, String exactText) async {
     final r = {...authorized(id)};
-    if (r['revision'] != revision ||
+    if (r['status'] != 'en validation' ||
+        r['revision'] != revision ||
         r['draft'] != exactText ||
         exactText.trim().isEmpty) {
       throw StateError('La version a changé : relisez-la avant validation');
@@ -155,6 +161,7 @@ class MedicalWorkflow {
             'text': r['text'],
             'disease': r['disease'],
             'status': r['status'],
+            'consent': r['consent'],
             'events': r['events'],
             if (r['consent'] == true &&
                 r['approved'] is Map &&
@@ -173,6 +180,7 @@ class MedicalWorkflow {
           'text': r['text'],
           'disease': r['disease'],
           'status': r['status'],
+          'consent': r['consent'],
           'events': r['events'],
         },
     ];
@@ -207,10 +215,15 @@ class MedicalWorkflow {
     final r = {...getRequest(id)};
     if (r['patient'] != 'patient-demo' ||
         r['status'] != 'à préciser' ||
+        r['consent'] != true ||
         text.trim().isEmpty) {
       throw StateError('Précision non autorisée');
     }
-    r['text'] = '${r['text']}\nPrécision : ${text.trim()}';
+    final combined = '${r['text']}\nPrécision : ${text.trim()}';
+    if (combined.length > 4000) {
+      throw StateError('Question limitée à 4000 caractères');
+    }
+    r['text'] = combined;
     r['status'] = 'soumise';
     r['events'] = [
       ...r['events'] as List,
@@ -250,10 +263,21 @@ class MedicalWorkflow {
     requireRole('moderator');
     final r = {...getRequest(id)};
     if (!['Diabète', 'Hypertension', 'Asthme'].contains(disease) ||
-        ['répondue', 'clôturée'].contains(r['status'])) {
+        r['consent'] != true ||
+        ['rejetée', 'répondue', 'clôturée'].contains(r['status'])) {
       throw StateError('Catégorisation impossible');
     }
+    if ((r['measures'] as List).any(
+      (m) => (m['disease'] ?? r['disease']) != disease,
+    )) {
+      throw StateError('Catégorie incompatible avec les mesures jointes');
+    }
     r['disease'] = disease;
+    r['status'] = 'soumise';
+    r.remove('doctor');
+    r['draft'] = '';
+    r.remove('approved');
+    r['revision'] = (r['revision'] as int) + 1;
     r['events'] = [
       ...r['events'] as List,
       event(r['status'] as String, 'Catégorisation : $disease'),
@@ -287,5 +311,40 @@ class MedicalWorkflow {
       'validated': true,
       'at': DateTime.now().toIso8601String(),
     });
+    final matching = store
+        .list('faqPrepared')
+        .where(
+          (entry) =>
+              entry['question'] == question.trim() &&
+              entry['answer'] == answer.trim() &&
+              entry['language'] == language &&
+              entry['disease'] == disease,
+        )
+        .toList();
+    final replaced = matching
+        .map((entry) => entry['replaces'])
+        .whereType<String>()
+        .toSet();
+    if (replaced.isNotEmpty) {
+      await store.editList(
+        'faq',
+        (rows) =>
+            rows.where((entry) => !replaced.contains(entry['id'])).toList(),
+      );
+    }
+    if (matching.isNotEmpty) {
+      await store.editList(
+        'faqPrepared',
+        (rows) => rows
+            .where(
+              (entry) =>
+                  !(entry['question'] == question.trim() &&
+                      entry['answer'] == answer.trim() &&
+                      entry['language'] == language &&
+                      entry['disease'] == disease),
+            )
+            .toList(),
+      );
+    }
   }
 }

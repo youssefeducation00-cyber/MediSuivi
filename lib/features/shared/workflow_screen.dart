@@ -38,6 +38,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
   void initState() {
     super.initState();
     selected = widget.questionId;
+    language = isArabic ? 'ar' : 'fr';
     if (store.role == 'moderator' && selected != null) {
       final request = flow.requests
           .where((r) => r['id'] == selected)
@@ -121,6 +122,10 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
       if (r['id'] == selected) current = r;
     }
     final r = current;
+    final canModerate =
+        r != null &&
+        r['consent'] == true &&
+        !['rejetée', 'répondue', 'clôturée'].contains(r['status']);
     final spec = ScreenRegistry.byRoute(widget.route);
     return MsPage(
       route: widget.route,
@@ -322,7 +327,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
             ),
           ],
           if (moderator) ...[
-            if (widget.route == '/moderator/request') ...[
+            if (widget.route == '/moderator/request' && canModerate) ...[
               MsInfoCard(
                 title: tx('Vue minimisée'),
                 subtitle: tx('Pas d’accès au dossier médical complet.'),
@@ -351,53 +356,54 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
                   ),
                 ),
             ],
-            ExpansionTile(
-              title: Text(tr('Préparer la FAQ', 'إعداد الأسئلة الشائعة')),
-              children: [
-                Text(
-                  tr(
-                    'Préparer un contenu FAQ anonymisé, sans publication',
-                    'إعداد محتوى عام دون بيانات شخصية ودون نشر',
-                  ),
-                ),
-                TextField(
-                  controller: faqQuestion,
-                  decoration: InputDecoration(
-                    labelText: tr('Question générale', 'سؤال عام'),
-                  ),
-                ),
-                TextField(
-                  controller: faqAnswer,
-                  decoration: InputDecoration(
-                    labelText: tr('Proposition générale', 'اقتراح عام'),
-                  ),
-                ),
-                CheckboxListTile(
-                  value: anonymized,
-                  onChanged: (v) => setState(() => anonymized = v!),
-                  title: Text(
+            if (r['consent'] == true)
+              ExpansionTile(
+                title: Text(tr('Préparer la FAQ', 'إعداد الأسئلة الشائعة')),
+                children: [
+                  Text(
                     tr(
-                      'Anonymisation vérifiée ; contenu à valider par le médecin',
-                      'تم التحقق من إزالة البيانات الشخصية؛ المحتوى يحتاج مصادقة الطبيب',
+                      'Préparer un contenu FAQ anonymisé, sans publication',
+                      'إعداد محتوى عام دون بيانات شخصية ودون نشر',
                     ),
                   ),
-                ),
-                button(
-                  tr(
-                    'Enregistrer la préparation FAQ',
-                    'حفظ إعداد الأسئلة الشائعة',
+                  TextField(
+                    controller: faqQuestion,
+                    decoration: InputDecoration(
+                      labelText: tr('Question générale', 'سؤال عام'),
+                    ),
                   ),
-                  () => flow.prepareFaq(
-                    faqQuestion.text,
-                    faqAnswer.text,
-                    disease,
-                    language,
-                    anonymized,
+                  TextField(
+                    controller: faqAnswer,
+                    decoration: InputDecoration(
+                      labelText: tr('Proposition générale', 'اقتراح عام'),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            if (widget.route == '/moderator/assign')
+                  CheckboxListTile(
+                    value: anonymized,
+                    onChanged: (v) => setState(() => anonymized = v!),
+                    title: Text(
+                      tr(
+                        'Anonymisation vérifiée ; contenu à valider par le médecin',
+                        'تم التحقق من إزالة البيانات الشخصية؛ المحتوى يحتاج مصادقة الطبيب',
+                      ),
+                    ),
+                  ),
+                  button(
+                    tr(
+                      'Enregistrer la préparation FAQ',
+                      'حفظ إعداد الأسئلة الشائعة',
+                    ),
+                    () => flow.prepareFaq(
+                      faqQuestion.text,
+                      faqAnswer.text,
+                      disease,
+                      language,
+                      anonymized,
+                    ),
+                  ),
+                ],
+              ),
+            if (widget.route == '/moderator/assign' && canModerate)
               Column(
                 children: [
                   MsInfoCard(
@@ -435,34 +441,39 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
                     ),
                 ],
               ),
-            ExpansionTile(
-              title: Text(tr('Catégorisation', 'تصنيف')),
-              children: [
-                DropdownButton<String>(
-                  isExpanded: true,
-                  value: disease,
-                  items: [
-                    for (final d in ['Diabète', 'Hypertension', 'Asthme'])
-                      DropdownMenuItem(value: d, child: Text(diseaseLabel(d))),
-                  ],
-                  onChanged: (v) => setState(() => disease = v!),
-                ),
-                button(
-                  tr('Catégoriser la demande', 'تصنيف الطلب'),
-                  () => flow.categorize(r['id'] as String, disease),
-                ),
-              ],
-            ),
+            if (canModerate)
+              ExpansionTile(
+                title: Text(tr('Catégorisation', 'تصنيف')),
+                children: [
+                  DropdownButton<String>(
+                    isExpanded: true,
+                    value: disease,
+                    items: [
+                      for (final d in ['Diabète', 'Hypertension', 'Asthme'])
+                        DropdownMenuItem(
+                          value: d,
+                          child: Text(diseaseLabel(d)),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => disease = v!),
+                  ),
+                  button(
+                    tr('Catégoriser la demande', 'تصنيف الطلب'),
+                    () => flow.categorize(r['id'] as String, disease),
+                  ),
+                ],
+              ),
             Text(
               tr(
                 'Vue minimisée : question, pathologie et statut uniquement.',
                 'عرض محدود: السؤال والمرض والحالة فقط.',
               ),
             ),
-            if ([
-              '/moderator/clarify',
-              '/moderator/reject',
-            ].contains(widget.route))
+            if (canModerate &&
+                [
+                  '/moderator/clarify',
+                  '/moderator/reject',
+                ].contains(widget.route))
               TextField(
                 controller: text,
                 minLines: 2,
@@ -474,17 +485,17 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
                   ),
                 ),
               ),
-            if (widget.route == '/moderator/clarify')
+            if (widget.route == '/moderator/clarify' && canModerate)
               button(
                 tr('Demander une précision', 'طلب توضيح'),
                 () => flow.moderate(r['id'] as String, 'à préciser', text.text),
               ),
-            if (widget.route == '/moderator/reject')
+            if (widget.route == '/moderator/reject' && canModerate)
               button(
                 tr('Rejeter avec motif', 'رفض مع ذكر السبب'),
                 () => flow.moderate(r['id'] as String, 'rejetée', text.text),
               ),
-            if (widget.route == '/moderator/assign')
+            if (widget.route == '/moderator/assign' && canModerate)
               button(
                 tr(
                   'Affecter / réaffecter au médecin démo',
@@ -560,7 +571,9 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
               child: Column(
                 children: [
                   Text(request['id'] as String),
-                  for (final e in request['events'] as List)
+                  for (final e in (request['events'] as List).where(
+                    (e) => e['actor'] == 'moderator',
+                  ))
                     ListTile(
                       leading: const Icon(Icons.history, size: 20),
                       title: Text(tx(e['status'] as String)),

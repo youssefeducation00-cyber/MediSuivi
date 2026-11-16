@@ -49,6 +49,35 @@ class ConnectedWorkflowTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.client.force_authenticate(self.doctor)
 
+    def test_unverified_specialist_loses_list_and_detail_access(self):
+        qid = self.submit()
+        self.assign(qid)
+        self.doctor.professional_verified = False
+        self.doctor.save(update_fields=['professional_verified'])
+        self.assertEqual(self.client.get(f'/api/v1/questions/{qid}/').status_code, 404)
+        self.assertEqual(self.client.get('/api/v1/questions/').data['results'], [])
+
+    def test_stale_draft_and_moderation_cannot_overwrite_a_new_revision(self):
+        qid = self.submit()
+        self.assign(qid)
+        revision = Question.objects.get(pk=qid).revision
+        saved = self.post(f'questions/{qid}/draft', {'text': 'Version récente', 'language': 'fr', 'expected_revision': revision})
+        self.assertEqual(saved.status_code, 200)
+        stale = self.post(f'questions/{qid}/draft', {'text': 'Version périmée', 'language': 'fr', 'expected_revision': revision})
+        self.assertEqual(stale.status_code, 400)
+        self.client.force_authenticate(self.mod)
+        stale = self.post(f'questions/{qid}/moderate', {'operation': 'reject', 'detail': 'Ancienne vue', 'expected_revision': revision})
+        self.assertEqual(stale.status_code, 400)
+        self.assertEqual(Question.objects.get(pk=qid).status, 'review')
+
+    def test_activity_projection_identifies_only_the_current_users_actions(self):
+        qid = self.submit()
+        self.assign(qid)
+        self.client.force_authenticate(self.mod)
+        events = self.client.get(f'/api/v1/questions/{qid}/').data['events']
+        self.assertFalse(events[0]['is_mine'])
+        self.assertTrue(events[-1]['is_mine'])
+
     def test_real_role_circuit_minimizes_attachments_and_invalidates_approval(self):
         qid = self.submit()
         self.client.force_authenticate(self.mod)

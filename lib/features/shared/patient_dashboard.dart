@@ -626,6 +626,14 @@ class _Shortcuts extends StatelessWidget {
     final store = AppStore.instance;
     final items = [
       (
+        tr('FAQ médicale', 'الأسئلة الطبية الشائعة'),
+        tr('Réponses générales validées', 'إجابات عامة مصادق عليها'),
+        Icons.help_outline_rounded,
+        '/patient/faq',
+        AppColors.primarySoft,
+        AppColors.primary,
+      ),
+      (
         tr('Mes traitements', 'علاجاتي'),
         tr(
           '${store.list('treatments').where((r) => r['active'] != false).length} en cours',

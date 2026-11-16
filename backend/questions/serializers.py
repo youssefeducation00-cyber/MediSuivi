@@ -8,9 +8,16 @@ from .models import Question, Answer, WorkflowEvent
 
 
 class EventSerializer(serializers.ModelSerializer):
+    is_mine = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_is_mine(self, obj):
+        request = self.context.get('request')
+        return bool(request and obj.actor_id == request.user.pk)
+
     class Meta:
         model = WorkflowEvent
-        fields = ['id', 'action', 'status', 'detail', 'created_at']
+        fields = ['id', 'action', 'status', 'detail', 'created_at', 'is_mine']
 
 
 class AnswerSerializer(serializers.ModelSerializer):
@@ -79,6 +86,7 @@ class CreateQuestionSerializer(serializers.ModelSerializer):
 
 
 class ModerateSerializer(serializers.Serializer):
+    expected_revision = serializers.IntegerField(required=False, min_value=0)
     operation = serializers.ChoiceField(choices=['clarify', 'reject', 'assign', 'categorize'])
     detail = serializers.CharField(max_length=4000, required=False, default='')
     specialist_id = serializers.IntegerField(required=False, min_value=1)
@@ -90,6 +98,7 @@ class ClarifySerializer(serializers.Serializer):
 
 
 class DraftSerializer(serializers.Serializer):
+    expected_revision = serializers.IntegerField(required=False, min_value=0)
     text = serializers.CharField(max_length=12000)
     language = serializers.ChoiceField(choices=['fr', 'ar'])
 

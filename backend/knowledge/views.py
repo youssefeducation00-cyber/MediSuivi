@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from drf_spectacular.utils import extend_schema
 from accounts.permissions import IsModerator, IsSpecialist
 from .models import FAQEntry
-from .serializers import PublicFAQSerializer, PrepareFAQSerializer, PublishFAQSerializer, check_anonymized
+from .serializers import PublicFAQSerializer, PrepareFAQSerializer, PublishFAQSerializer, ReviseFAQSerializer, check_anonymized
 import unicodedata
 
 
@@ -56,13 +56,15 @@ class FAQProposalViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
             return self.queryset.none()
+        if self.action == 'revise':
+            return self.queryset.all()
         if self.request.user.role == 'specialist':
             return self.queryset.filter(published_at__isnull=True, source__specialist=self.request.user, source__question__consent=True,
                 source__question__specialist=self.request.user, source__revision=F('source__question__revision'))
         return self.queryset.filter(published_at__isnull=True)
 
     def get_permissions(self):
-        if self.action == 'create':
+        if self.action in ['create', 'revise']:
             return [IsModerator()]
         if self.action == 'publish':
             return [IsSpecialist()]
@@ -74,7 +76,37 @@ class FAQProposalViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.
         return [Professional()]
 
     def get_serializer_class(self):
+        if self.action == 'revise':
+            return ReviseFAQSerializer
         return PublishFAQSerializer if self.action == 'publish' else PrepareFAQSerializer
+
+    @extend_schema(responses=PrepareFAQSerializer)
+    @action(detail=True, methods=['post'])
+    @transaction.atomic
+    def revise(self, request, pk=None):
+        from questions.models import Question
+        proposal = get_object_or_404(self.get_queryset().select_for_update(of=('self',)), pk=pk)
+        q = Question.objects.select_for_update().get(pk=proposal.source.question_id)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        if values['revision'] != proposal.revision:
+            raise ValidationError('La FAQ a changé. Actualisez avant de la modifier.')
+        check_anonymized(values['question'], values['answer'] + ' ' + ' '.join(values['synonyms']), values['anonymized'])
+        source = proposal.source
+        if (not source.validated_at or not q.consent or source.revision != q.revision or
+                source.specialist_id != q.specialist_id):
+            raise ValidationError('La réponse source doit être encore validée et autorisée.')
+        if proposal.review_on and proposal.review_on <= timezone.localdate():
+            raise ValidationError('Date de revue expirée. Une nouvelle préparation est nécessaire.')
+        for field in ['question', 'answer', 'language', 'synonyms', 'anonymized']:
+            setattr(proposal, field, values[field])
+        proposal.revision += 1
+        proposal.prepared_by = request.user
+        proposal.published_at = None
+        proposal.published_by = None
+        proposal.save()
+        return Response(PrepareFAQSerializer(proposal).data)
 
     def perform_create(self, serializer):
         # Lock source question so revocation/revision cannot race preparation.

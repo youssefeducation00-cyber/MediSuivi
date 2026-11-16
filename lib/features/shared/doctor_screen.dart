@@ -5,6 +5,7 @@ import '../../core/app_store.dart';
 import '../../core/auth_service.dart';
 import '../../core/medical_workflow.dart';
 import '../../core/measurement_format.dart';
+import '../../core/search_text.dart';
 import '../../core/widgets/ms_page.dart';
 import '../../core/widgets/ms_components.dart';
 import '../../core/widgets/ms_request_card.dart';
@@ -27,7 +28,19 @@ class _DoctorScreenState extends State<DoctorScreen> {
   final faqAnswer = TextEditingController();
   String language = 'fr';
   String disease = 'Diabète';
-  String filter = 'all';
+  String filter = 'all', query = '';
+
+  bool matchesRequest(Map<String, dynamic> r, bool dashboard) =>
+      (!dashboard || filter == 'all' || r['status'] == filter) &&
+      matchesSearch(
+        '${r['id']} ${r['text']} ${diseaseLabel(r['disease'] as String)}',
+        query,
+      );
+
+  void refresh() {
+    if (mounted) setState(() {});
+  }
+
   bool anonymized = false;
   bool busy = false;
   String? error;
@@ -37,7 +50,12 @@ class _DoctorScreenState extends State<DoctorScreen> {
         (r) =>
             r['doctor'] == store.doctorId &&
             r['consent'] == true &&
-            ['affectée', 'en validation', 'répondue'].contains(r['status']),
+            [
+              'affectée',
+              'en validation',
+              'répondue',
+              'clôturée',
+            ].contains(r['status']),
       )
       .toList()
       .reversed
@@ -53,6 +71,7 @@ class _DoctorScreenState extends State<DoctorScreen> {
   @override
   void initState() {
     super.initState();
+    store.addListener(refresh);
     language = isArabic ? 'ar' : 'fr';
     final r = current;
     if (r != null) {
@@ -63,6 +82,7 @@ class _DoctorScreenState extends State<DoctorScreen> {
 
   @override
   void dispose() {
+    store.removeListener(refresh);
     reply.dispose();
     faqQuestion.dispose();
     faqAnswer.dispose();
@@ -120,6 +140,7 @@ class _DoctorScreenState extends State<DoctorScreen> {
   String requestStatus(String status) => switch (status) {
     'affectée' => tx('À examiner'),
     'en validation' => tx('À valider'),
+    'clôturée' => tx('clôturée'),
     _ => tx('Répondue'),
   };
 
@@ -138,6 +159,14 @@ class _DoctorScreenState extends State<DoctorScreen> {
   );
 
   List<Widget> requestList({bool dashboard = false}) => [
+    TextField(
+      decoration: InputDecoration(
+        prefixIcon: const Icon(Icons.search),
+        labelText: tr('Rechercher une demande', 'البحث عن طلب'),
+      ),
+      onChanged: (value) => setState(() => query = value),
+    ),
+    const SizedBox(height: 12),
     if (dashboard) ...[
       MsInfoCard(
         title: tr('Espace professionnel de démonstration', 'فضاء مهني تجريبي'),
@@ -169,6 +198,7 @@ class _DoctorScreenState extends State<DoctorScreen> {
                 ('affectée', tx('affectée')),
                 ('en validation', tx('en validation')),
                 ('répondue', tx('répondue')),
+                ('clôturée', tx('clôturée')),
               ])
                 ChoiceChip(
                   label: Text(entry.$2),
@@ -180,17 +210,17 @@ class _DoctorScreenState extends State<DoctorScreen> {
         ],
       ),
     ],
-    if (requests
-        .where((r) => !dashboard || filter == 'all' || r['status'] == filter)
-        .isEmpty)
+    if (requests.where((r) => matchesRequest(r, dashboard)).isEmpty)
       note(
-        'Aucune demande attribuée avec consentement actif. Le patient doit soumettre une question, puis le modérateur vous l’affecter.',
-        'لا توجد طلبات معيّنة بموافقة سارية. يرسل المريض سؤالاً ثم يعيّنه المشرف لك.',
+        requests.isEmpty
+            ? 'Aucune demande attribuée avec consentement actif. Le patient doit soumettre une question, puis le modérateur vous l’affecter.'
+            : 'Aucune demande ne correspond aux filtres.',
+        requests.isEmpty
+            ? 'لا توجد طلبات معيّنة بموافقة سارية. يرسل المريض سؤالاً ثم يعيّنه المشرف لك.'
+            : 'لا توجد طلبات تطابق المرشحات.',
         Icons.inbox_outlined,
       ),
-    for (final r in requests.where(
-      (r) => !dashboard || filter == 'all' || r['status'] == filter,
-    ))
+    for (final r in requests.where((r) => matchesRequest(r, dashboard)))
       MsRequestCard(
         id: r['id'] as String,
         question: r['text'] as String,
@@ -224,22 +254,34 @@ class _DoctorScreenState extends State<DoctorScreen> {
       Icons.folder_outlined,
       () => open('/doctor/context', r['id'] as String),
     ),
-    action(
-      tr('Rédiger une réponse', 'كتابة إجابة'),
-      Icons.edit_note,
-      () => open('/doctor/reply', r['id'] as String),
-    ),
-    if ((r['draft'] as String? ?? '').isNotEmpty)
+    if (r['status'] != 'clôturée')
+      action(
+        tr('Rédiger une réponse', 'كتابة إجابة'),
+        Icons.edit_note,
+        () => open('/doctor/reply', r['id'] as String),
+      ),
+    if (r['status'] != 'clôturée' && (r['draft'] as String? ?? '').isNotEmpty)
       action(
         tr('Relire la version enregistrée', 'مراجعة النسخة المحفوظة'),
         Icons.verified_outlined,
         () => open('/doctor/validation', r['id'] as String),
       ),
-    action(
-      tr('Assistance IA', 'مساعدة الذكاء الاصطناعي'),
-      Icons.auto_awesome_outlined,
-      () => open('/doctor/ai-draft', r['id'] as String),
-    ),
+    if (r['status'] != 'clôturée')
+      action(
+        tr('Assistance IA', 'مساعدة الذكاء الاصطناعي'),
+        Icons.auto_awesome_outlined,
+        () => open('/doctor/ai-draft', r['id'] as String),
+      ),
+    if (r['approved'] is Map && ['répondue', 'clôturée'].contains(r['status']))
+      MsCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Réponse validée', 'إجابة مصادق عليها')),
+            SelectableText((r['approved'] as Map)['text'] as String),
+          ],
+        ),
+      ),
     Text(
       tr('Historique de la demande', 'سجل الطلب'),
       style: Theme.of(context).textTheme.titleMedium,
@@ -269,11 +311,12 @@ class _DoctorScreenState extends State<DoctorScreen> {
           ),
         ),
       ),
-    action(
-      tr('Rédiger une réponse', 'كتابة إجابة'),
-      Icons.edit_note,
-      () => open('/doctor/reply', r['id'] as String),
-    ),
+    if (r['status'] != 'clôturée')
+      action(
+        tr('Rédiger une réponse', 'كتابة إجابة'),
+        Icons.edit_note,
+        () => open('/doctor/reply', r['id'] as String),
+      ),
   ];
 
   List<Widget> editor(Map<String, dynamic> r) => [
@@ -527,6 +570,19 @@ class _DoctorScreenState extends State<DoctorScreen> {
       content = [
         Text(tr('Choisissez une demande accessible.', 'اختر طلباً متاحاً.')),
         ...requestList(),
+      ];
+    } else if (r['status'] == 'clôturée' &&
+        [
+          '/doctor/reply',
+          '/doctor/validation',
+          '/doctor/ai-draft',
+        ].contains(widget.route)) {
+      content = [
+        note(
+          'Demande clôturée : consultation uniquement.',
+          'طلب مغلق: للاطلاع فقط.',
+        ),
+        ...details(r),
       ];
     } else {
       content = switch (widget.route) {

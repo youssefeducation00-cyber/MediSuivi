@@ -268,6 +268,38 @@ class BackendTests(APITestCase):
         self.assertEqual(self.post('faq-proposals/', {'source': answer.pk, 'disease': self.disease.pk,
             'question': 'Adresse patient@example.test', 'answer': 'Réponse', 'language': 'fr', 'anonymized': True}).status_code, 400)
 
+    def test_moderator_can_revise_faq_but_patients_only_see_revalidated_text(self):
+        qid = self.validated()
+        answer = Answer.objects.get(question_id=qid, validated_at__isnull=False)
+        self.client.force_authenticate(self.moderator)
+        content = {'question': 'Question générale', 'answer': 'Réponse générale', 'language': 'fr', 'anonymized': True, 'synonyms': []}
+        created = self.post('faq-proposals/', {'source': answer.pk, 'disease': self.disease.pk, **content})
+        self.assertEqual(created.status_code, 201)
+        fid = created.data['id']
+        self.client.force_authenticate(self.doctor)
+        self.assertEqual(self.post(f'faq-proposals/{fid}/publish/', {'revision': 1, **content}).status_code, 200)
+        edited = {**content, 'question': 'Question corrigée', 'answer': 'Réponse corrigée', 'revision': 1}
+        for user in [self.patient, self.doctor]:
+            self.client.force_authenticate(user)
+            self.assertEqual(self.post(f'faq-proposals/{fid}/revise/', edited).status_code, 403)
+        self.client.force_authenticate(self.moderator)
+        invalid = self.post(f'faq-proposals/{fid}/revise/', {**edited, 'answer': 'patient@example.test'})
+        self.assertEqual(invalid.status_code, 400)
+        self.assertEqual(self.client.get('/api/v1/faq/').data['count'], 1)
+        revised = self.post(f'faq-proposals/{fid}/revise/', edited)
+        self.assertEqual(revised.status_code, 200, revised.data)
+        self.assertEqual(revised.data['revision'], 2)
+        self.assertEqual(self.post(f'faq-proposals/{fid}/revise/', edited).status_code, 400)
+        self.client.force_authenticate(self.patient)
+        self.assertEqual(self.client.get('/api/v1/faq/').data['count'], 0)
+        self.client.force_authenticate(self.doctor)
+        self.assertEqual(self.post(f'faq-proposals/{fid}/publish/', {'revision': 1, **content}).status_code, 400)
+        self.assertEqual(self.post(f'faq-proposals/{fid}/publish/', {**edited, 'revision': 2}).status_code, 200)
+        self.client.force_authenticate(self.patient)
+        row = self.client.get('/api/v1/faq/').data['results'][0]
+        self.assertEqual(row['answer'], 'Réponse corrigée')
+        self.assertNotIn('source', row)
+
     def test_private_document_isolation(self):
         with tempfile.TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
             file = SimpleUploadedFile('analyse.pdf', b'%PDF-1.4\nmock', content_type='application/pdf')
