@@ -17,7 +17,7 @@ from django.utils.dateparse import parse_datetime
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
 from accounts.models import User
-from medical.models import Disease, DossierCollection, Indicator, PatientDisease, PatientProfile
+from medical.models import Disease, DossierCollection, Indicator, PatientDisease, PatientProfile, HealthHistory
 from medical.serializers import DocumentSerializer
 from .models import Question, WorkflowEvent
 
@@ -93,12 +93,15 @@ class DossierSubmissionSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=['fr', 'ar'])
     consent = serializers.BooleanField()
     ai_assistance_consent = serializers.BooleanField(default=False)
+    share_patient_context = serializers.BooleanField(default=False)
     measurement_indices = serializers.ListField(child=serializers.IntegerField(min_value=0), max_length=100, default=list)
     document_indices = serializers.ListField(child=serializers.IntegerField(min_value=0), max_length=10, default=list)
 
     @transaction.atomic
     def create(self, values):
         patient = User.objects.select_for_update().get(pk=self.context['request'].user.pk)
+        from accounts.authentication import require_active
+        require_active(patient)
         if not values['consent']:
             raise serializers.ValidationError('Consentement explicite requis.')
         serialized = json.dumps(values, sort_keys=True, default=str, ensure_ascii=False)
@@ -115,6 +118,20 @@ class DossierSubmissionSerializer(serializers.Serializer):
         if disease is None or not PatientDisease.objects.filter(patient=patient, disease=disease, active=True).exists():
             raise serializers.ValidationError('Maladie non associée à votre dossier.')
         snapshot = {}
+        if values['share_patient_context']:
+            today = timezone.localdate()
+            birth = profile.birth_date
+            preferences = DossierCollection.objects.filter(patient=patient, key='preferences').first()
+            preference = preferences.records[0] if preferences and preferences.records else {}
+            treatments = DossierCollection.objects.filter(patient=patient, key='treatments').first()
+            snapshot['patient_context'] = {
+                'age': today.year - birth.year - ((today.month, today.day) < (birth.month, birth.day)) if birth else None,
+                'sex': profile.sex,
+                'no_known_allergies': preference.get('noKnownAllergies') is True
+                    and not HealthHistory.objects.filter(patient=patient, kind='allergy').exists(),
+                'history': list(HealthHistory.objects.filter(patient=patient).values('kind', 'label', 'note')),
+                'treatments': copy.deepcopy(treatments.records) if treatments else [],
+            }
         for key, index_key in [('measures', 'measurement_indices'), ('documents', 'document_indices')]:
             indices = values[index_key]
             if len(set(indices)) != len(indices):

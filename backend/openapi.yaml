@@ -3,6 +3,74 @@ info:
   title: MediSuivi API
   version: 1.0.0
 paths:
+  /api/v1/auth/change-password/:
+    post:
+      operationId: v1_auth_change_password_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/v1/auth/data-export/:
+    get:
+      operationId: v1_auth_data_export_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/auth/delete-account/:
+    post:
+      operationId: v1_auth_delete_account_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccount'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DeleteAccount'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DeleteAccount'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/auth/login/:
     post:
       operationId: v1_auth_login_create
@@ -191,6 +259,46 @@ paths:
               schema:
                 $ref: '#/components/schemas/Message'
           description: ''
+  /api/v1/auth/privacy/:
+    get:
+      operationId: v1_auth_privacy_retrieve
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+    post:
+      operationId: v1_auth_privacy_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Notice'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Notice'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Notice'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
   /api/v1/auth/professional-register/:
     post:
       operationId: v1_auth_professional_register_create
@@ -295,6 +403,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Message'
+          description: ''
+  /api/v1/auth/revoke-sharing/:
+    post:
+      operationId: v1_auth_revoke_sharing_create
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
           description: ''
   /api/v1/auth/specialists/:
     get:
@@ -1617,6 +1740,40 @@ paths:
                 type: string
                 format: binary
           description: ''
+  /api/v1/questions/{id}/suspend-patient/:
+    post:
+      operationId: v1_questions_suspend_patient_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this question.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Suspension'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Suspension'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Suspension'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+          description: ''
   /api/v1/questions/{id}/translate/:
     post:
       operationId: v1_questions_translate_create
@@ -1701,6 +1858,33 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/questions/read-notifications/:
+    post:
+      operationId: v1_questions_read_notifications_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadNotifications'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ReadNotifications'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ReadNotifications'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/questions/submit-from-dossier/:
     post:
       operationId: v1_questions_submit_from_dossier_create
@@ -1726,6 +1910,62 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Question'
+          description: ''
+  /api/v1/reference-library/:
+    get:
+      operationId: v1_reference_library_list
+      description: English archival references, never part of the patient FAQ feed.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Which field to use when ordering the results.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: A search term.
+        schema:
+          type: string
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedImportedFAQList'
+          description: ''
+  /api/v1/reference-library/{id}/:
+    get:
+      operationId: v1_reference_library_retrieve
+      description: English archival references, never part of the patient FAQ feed.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this imported faq.
+        required: true
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportedFAQ'
           description: ''
   /api/v1/reminders/:
     get:
@@ -2132,6 +2372,10 @@ components:
           - $ref: '#/components/schemas/Answer'
           readOnly: true
           nullable: true
+        patient_context:
+          type: object
+          additionalProperties: {}
+          readOnly: true
         dossier_measurements:
           type: array
           items:
@@ -2158,6 +2402,7 @@ components:
       - dossier_measurements
       - draft
       - measurements
+      - patient_context
     CreateQuestion:
       type: object
       properties:
@@ -2189,6 +2434,17 @@ components:
       - disease
       - id
       - text
+    DeleteAccount:
+      type: object
+      properties:
+        password:
+          type: string
+          writeOnly: true
+        confirmation:
+          type: string
+      required:
+      - confirmation
+      - password
     Directory:
       type: object
       properties:
@@ -2339,6 +2595,9 @@ components:
         ai_assistance_consent:
           type: boolean
           default: false
+        share_patient_context:
+          type: boolean
+          default: false
         measurement_indices:
           type: array
           items:
@@ -2459,6 +2718,73 @@ components:
         * `history` - Antécédent
         * `surgery` - Chirurgie
         * `other` - Autre
+    ImportedFAQ:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        disease:
+          type: integer
+        disease_code:
+          type: string
+          readOnly: true
+        focus:
+          type: string
+          maxLength: 500
+        question:
+          type: string
+        answer:
+          type: string
+        language:
+          type: string
+          readOnly: true
+        source_name:
+          type: string
+          maxLength: 100
+        source_url:
+          type: string
+          format: uri
+          maxLength: 1000
+        dataset_url:
+          type: string
+          format: uri
+          readOnly: true
+        dataset_revision:
+          type: string
+          maxLength: 40
+        source_file:
+          type: string
+          maxLength: 500
+        license:
+          type: string
+          readOnly: true
+        attribution:
+          type: string
+        review_status:
+          type: string
+          readOnly: true
+        imported_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - answer
+      - attribution
+      - dataset_revision
+      - dataset_url
+      - disease
+      - disease_code
+      - focus
+      - id
+      - imported_at
+      - language
+      - license
+      - question
+      - review_status
+      - source_file
+      - source_name
+      - source_url
     Indicator:
       type: object
       properties:
@@ -2631,6 +2957,17 @@ components:
           minimum: 1
       required:
       - operation
+    Notice:
+      type: object
+      properties:
+        accepted:
+          type: boolean
+        version:
+          type: string
+          maxLength: 40
+      required:
+      - accepted
+      - version
     OperationEnum:
       enum:
       - clarify
@@ -2735,6 +3072,29 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/HealthHistory'
+    PaginatedImportedFAQList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImportedFAQ'
     PaginatedIndicatorList:
       type: object
       required:
@@ -2919,6 +3279,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Treatment'
+    PasswordChange:
+      type: object
+      properties:
+        current_password:
+          type: string
+          writeOnly: true
+        new_password:
+          type: string
+          writeOnly: true
+      required:
+      - current_password
+      - new_password
     PatchedDossierWrite:
       type: object
       properties:
@@ -3114,6 +3486,14 @@ components:
         available:
           type: boolean
           readOnly: true
+        privacy_notice_version:
+          type: string
+          readOnly: true
+        privacy_notice_accepted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
     PatientDisease:
       type: object
       properties:
@@ -3245,6 +3625,13 @@ components:
           maxLength: 30
         language:
           $ref: '#/components/schemas/MedicalLanguageEnum'
+        privacy_notice_accepted:
+          type: boolean
+          writeOnly: true
+        privacy_notice_version:
+          type: string
+          writeOnly: true
+          maxLength: 40
         specialty:
           type: string
           maxLength: 120
@@ -3364,6 +3751,14 @@ components:
           - $ref: '#/components/schemas/Answer'
           nullable: true
           readOnly: true
+        patient_active:
+          type: boolean
+          nullable: true
+          readOnly: true
+        patient_question_count:
+          type: integer
+          nullable: true
+          readOnly: true
       required:
       - approved
       - consent
@@ -3372,10 +3767,23 @@ components:
       - events
       - id
       - language
+      - patient_active
+      - patient_question_count
       - revision
       - status
       - text
       - updated_at
+    ReadNotifications:
+      type: object
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          maxItems: 200
+      required:
+      - ids
     Register:
       type: object
       properties:
@@ -3399,6 +3807,13 @@ components:
           maxLength: 30
         language:
           $ref: '#/components/schemas/MedicalLanguageEnum'
+        privacy_notice_accepted:
+          type: boolean
+          writeOnly: true
+        privacy_notice_version:
+          type: string
+          writeOnly: true
+          maxLength: 40
       required:
       - email
       - password
@@ -3512,6 +3927,14 @@ components:
         * `review` - En validation
         * `answered` - Répondue
         * `closed` - Clôturée
+    Suspension:
+      type: object
+      properties:
+        detail:
+          type: string
+          maxLength: 4000
+      required:
+      - detail
     Tokens:
       type: object
       properties:
@@ -3598,11 +4021,21 @@ components:
         available:
           type: boolean
           readOnly: true
+        privacy_notice_version:
+          type: string
+          readOnly: true
+        privacy_notice_accepted_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
       required:
       - available
       - email
       - email_verified
       - id
+      - privacy_notice_accepted_at
+      - privacy_notice_version
       - professional_number
       - professional_verified
       - role

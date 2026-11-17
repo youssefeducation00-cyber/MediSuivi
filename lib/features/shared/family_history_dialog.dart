@@ -1,9 +1,12 @@
+import '../../core/widgets/ms_search_field.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
 
 class FamilyHistoryDialog extends StatefulWidget {
-  const FamilyHistoryDialog({super.key});
+  const FamilyHistoryDialog({super.key, this.initial});
+  final Map<String, dynamic>? initial;
 
   @override
   State<FamilyHistoryDialog> createState() => _FamilyHistoryDialogState();
@@ -15,14 +18,50 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
   final age = TextEditingController();
   final details = TextEditingController();
   final other = TextEditingController();
+  final otherAnchor = GlobalKey();
+  final otherFocus = FocusNode();
   String? relationship;
   String? side;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial == null) return;
+    final relative = initial['relationship'] as String?;
+    const known = [
+      'Père',
+      'Mère',
+      'Frère',
+      'Sœur',
+      'Grand-père',
+      'Grand-mère',
+      'Oncle',
+      'Tante',
+      'Fils',
+      'Fille',
+      'Autre',
+    ];
+    relationship = relative == null || known.contains(relative)
+        ? relative
+        : 'Autre';
+    if (relationship == 'Autre') {
+      other.text = relative == 'Autre'
+          ? initial['other_relationship']?.toString() ?? ''
+          : relative ?? '';
+    }
+    side = initial['family_side'] as String?;
+    disease.text = initial['disease']?.toString() ?? '';
+    age.text = initial['diagnosis_age']?.toString() ?? '';
+    details.text = initial['details']?.toString() ?? '';
+  }
 
   @override
   void dispose() {
     for (final controller in [disease, age, details, other]) {
       controller.dispose();
     }
+    otherFocus.dispose();
     super.dispose();
   }
 
@@ -31,6 +70,10 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      actionsPadding: const EdgeInsets.all(8),
       title: Text(t('Antécédent familial', 'التاريخ المرضي العائلي')),
       content: SizedBox(
         width: 420,
@@ -49,6 +92,8 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
+                  key: ValueKey('family-relationship:$relationship'),
+                  initialValue: relationship,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: t('Lien de parenté *', 'صلة القرابة *'),
@@ -75,11 +120,27 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
                   validator: (value) => value == null
                       ? t('Choisissez le lien de parenté.', 'اختر صلة القرابة.')
                       : null,
-                  onChanged: (value) => setState(() => relationship = value),
+                  onChanged: (value) {
+                    setState(() => relationship = value);
+                    if (value == 'Autre') {
+                      revealFormField(otherAnchor, otherFocus);
+                    }
+                  },
+                ),
+                TextButton.icon(
+                  key: const ValueKey('family-other-choice'),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(t('Autre lien de parenté', 'صلة قرابة أخرى')),
+                  onPressed: () {
+                    setState(() => relationship = 'Autre');
+                    revealFormField(otherAnchor, otherFocus);
+                  },
                 ),
                 if (relationship == 'Autre') ...[
                   const SizedBox(height: 12),
                   TextFormField(
+                    key: otherAnchor,
+                    focusNode: otherFocus,
                     controller: other,
                     decoration: InputDecoration(
                       labelText: t(
@@ -94,6 +155,14 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
                 ],
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  initialValue:
+                      [
+                        'Maternelle',
+                        'Paternelle',
+                        'Non précisée',
+                      ].contains(side)
+                      ? side
+                      : null,
                   isExpanded: true,
                   decoration: InputDecoration(
                     labelText: t(

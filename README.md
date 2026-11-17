@@ -1,19 +1,33 @@
-# medsuiviv1
+﻿# MediSuivi
 
-État des fonctionnalités, limites du prototype et configuration du chat IA : [IMPLEMENTATION.md](IMPLEMENTATION.md).
+Application de suivi patient en **Flutter**, API **Django REST / PostgreSQL**, interface **français / arabe**.
 
-A new Flutter project.
+Le parcours relie patient, modérateur et médecin : questions avec pièces choisies, affectation, réponse médicale validée et FAQ anonymisée. Le dossier conserve les maladies, antécédents, allergies, traitements, mesures et documents du compte.
 
-## Getting Started
+Les améliorations du 17 novembre 2026 ajoutent la gestion des données personnelles : export, changement de mot de passe, fermeture du compte, révocation des partages, conservation puis purge à échéance, modification des antécédents et notifications lues/non lues.
 
-This project is a starting point for a Flutter application.
+- [Bilan actuel et limites](docs/AMELIORATIONS_2026_11_17.md)
+- [Installation et API backend](backend/README.md)
+- [Connexion Flutter / Django](AUTH_INTEGRATION.md)
+- [État des exigences](CONFORMITE.md)
+- [Historique d’implémentation](IMPLEMENTATION.md)
 
-A few resources to get you started if this is your first Flutter project:
+## Démarrer sur ce poste
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/start_backend.ps1
+flutter pub get
+flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1/
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Le backend local conserve sa configuration existante ; les codes email sont écrits dans les journaux si l’envoi console est configuré. La démonstration locale est disponible explicitement avec `--dart-define=DEMO_MODE=true`.
+
+## Vérifier
+
+```powershell
+flutter analyze --no-pub
+flutter test --no-pub
+backend/.venv/Scripts/python.exe backend/manage.py test tests --settings=config.test_settings
+```
+
+Les paramètres SMTP, les alertes système de rappel et les formalités de mise en exploitation restent à configurer. Aucune donnée clinique réelle ni autorisation CNDP n’est fournie par le dépôt.

@@ -3,7 +3,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 
 
 def require_active(user):
-    if not user.is_active or not user.email_verified:
+    if user.deleted_at or not user.is_active or not user.email_verified:
         raise AuthenticationFailed('Compte inactif ou email non vérifié.')
     if user.role == 'specialist' and not user.professional_verified:
         raise AuthenticationFailed('Compte professionnel non vérifié.')

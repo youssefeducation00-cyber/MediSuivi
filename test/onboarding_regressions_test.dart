@@ -17,6 +17,31 @@ void main() {
     AuthService.instance = AuthService();
   });
 
+  testWidgets(
+    'No known allergies persists and cannot coexist with an allergy',
+    (tester) async {
+      await tester.pumpWidget(
+        const MediSuiviApp(initialRoute: '/history-allergies'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aucune allergie connue'));
+      await tester.pumpAndSettle();
+      expect(store.data['noKnownAllergies'], true);
+      await store.load();
+      expect(store.data['noKnownAllergies'], true);
+      await store.add('record:Allergies', {
+        'text': 'Pollen',
+        'allergen': 'Pollen',
+      });
+      await tester.pumpAndSettle();
+      expect(store.data['noKnownAllergies'], false);
+      final checkbox = tester.widget<CheckboxListTile>(
+        find.widgetWithText(CheckboxListTile, 'Aucune allergie connue'),
+      );
+      expect(checkbox.onChanged, isNull);
+    },
+  );
+
   test('Only known onboarding routes can be resumed', () async {
     await store.set('onboardingRoute', '/general-info');
     await store.load();
@@ -32,6 +57,7 @@ void main() {
         const MediSuiviApp(initialRoute: '/history-allergies'),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Antécédents familiaux'));
       await tester.tap(find.text('Antécédents familiaux'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enregistrer'));
@@ -90,6 +116,10 @@ void main() {
     await tester.pumpWidget(const MediSuiviApp(initialRoute: '/general-info'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'Nom Test');
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Masculin').last);
+    await tester.pumpAndSettle();
     for (final date in ['31/02/2000', '01/01/2999', '2000-01-01']) {
       await tester.enterText(find.byType(TextField).at(1), date);
       await tester.ensureVisible(find.text('Continuer'));
@@ -107,6 +137,10 @@ void main() {
     await tester.pumpWidget(const MediSuiviApp(initialRoute: '/general-info'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), 'Nom Test');
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Masculin').last);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(1), '29/02/2000');
     await tester.ensureVisible(find.text('Continuer'));
     await tester.tap(find.text('Continuer'));

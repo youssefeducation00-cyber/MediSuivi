@@ -1,3 +1,5 @@
+import 'features/shared/privacy_screen.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -110,6 +112,9 @@ class MediSuiviApp extends StatelessWidget {
               : null,
         ),
       );
+    }
+    if (route == '/patient/privacy') {
+      return page(settings, (_) => const PrivacyScreen());
     }
     if (route == '/diseases' || route == '/patient/diseases') {
       return page(

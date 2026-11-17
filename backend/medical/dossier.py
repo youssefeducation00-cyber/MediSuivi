@@ -18,7 +18,7 @@ class DossierHistorySerializer(HealthHistorySerializer):
 class DossierWriteSerializer(serializers.Serializer):
     revision = serializers.IntegerField(min_value=0)
     profile = PatientProfileSerializer(required=False)
-    diseases = serializers.ListField(child=serializers.SlugField(), allow_empty=False, required=False)
+    diseases = serializers.ListField(child=serializers.SlugField(), allow_empty=True, required=False)
     history = DossierHistorySerializer(many=True, required=False)
     collections = serializers.DictField(
         child=serializers.ListField(child=serializers.DictField()), required=False)
@@ -31,6 +31,42 @@ class DossierWriteSerializer(serializers.Serializer):
         if len(json.dumps(value).encode('utf-8')) > 24 * 1024 * 1024:
             raise serializers.ValidationError('Documents trop volumineux. Réduisez la taille des images.')
         return value
+
+    def validate(self, attrs):
+        patient = self.context['request'].user
+        collections = {row.key: row.records for row in DossierCollection.objects.filter(patient=patient)}
+        collections.update(attrs.get('collections', {}))
+        records = collections.get('preferences', [])
+        if len(records) > 1:
+            raise serializers.ValidationError({'collections': 'Une seule entrée de préférences est autorisée.'})
+        preferences = records[0] if records else {}
+        flags = {
+            'noKnownAllergies': 'record:Allergies',
+            'noMedicalHistory': 'record:Antécédents médicaux',
+            'noFamilyHistory': 'record:Antécédents familiaux',
+            'noSurgicalHistory': 'record:Chirurgies / hospitalisations',
+            'noOtherDiseases': 'record:Autres maladies',
+        }
+        for flag in [*flags, 'noKnownDiseases', 'noCurrentTreatments']:
+            if flag in preferences and not isinstance(preferences[flag], bool):
+                raise serializers.ValidationError({'collections': 'Déclaration d’absence invalide.'})
+        diseases = attrs.get('diseases', list(PatientDisease.objects.filter(patient=patient, active=True).values_list('disease__code', flat=True)))
+        if 'diseases' in attrs and not diseases and preferences.get('noKnownDiseases') is not True:
+            raise serializers.ValidationError({'diseases': 'Confirmez explicitement l’absence des maladies proposées.'})
+        if diseases and preferences.get('noKnownDiseases') is True:
+            raise serializers.ValidationError({'diseases': 'Une maladie et sa déclaration d’absence sont incompatibles.'})
+        history = attrs.get('history', list(HealthHistory.objects.filter(patient=patient).values('kind', 'details')))
+        for flag, collection in flags.items():
+            if preferences.get(flag) is not True:
+                continue
+            for row in history:
+                details = row.get('details', {})
+                category = details.get('collection') or {'allergy': 'record:Allergies', 'surgery': 'record:Chirurgies / hospitalisations', 'other': 'record:Autres maladies', 'history': 'record:Antécédents médicaux'}.get(row['kind'])
+                if category == collection:
+                    raise serializers.ValidationError({'history': 'Une information et sa déclaration d’absence sont incompatibles.'})
+        if preferences.get('noCurrentTreatments') is True and collections.get('treatments'):
+            raise serializers.ValidationError({'collections': 'Des traitements sont déjà renseignés.'})
+        return attrs
 
     def validate_diseases(self, value):
         if len(value) != len(set(value)) or Disease.objects.filter(code__in=value).count() != len(value):
@@ -84,6 +120,8 @@ class DossierView(APIView):
     @transaction.atomic
     def get(self, request):
         user = User.objects.select_for_update().get(pk=request.user.pk)
+        from accounts.authentication import require_active
+        require_active(user)
         profile, _ = PatientProfile.objects.get_or_create(user=user)
         return Response(self.snapshot(user, profile))
 
@@ -91,6 +129,8 @@ class DossierView(APIView):
     @transaction.atomic
     def patch(self, request):
         user = User.objects.select_for_update().get(pk=request.user.pk)
+        from accounts.authentication import require_active
+        require_active(user)
         profile, _ = PatientProfile.objects.get_or_create(user=user)
         serializer = DossierWriteSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)

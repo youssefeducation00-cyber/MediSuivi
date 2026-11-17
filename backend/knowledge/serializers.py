@@ -1,7 +1,17 @@
 import re
 from django.utils import timezone
 from rest_framework import serializers
-from .models import FAQEntry
+from .models import FAQEntry, ImportedFAQ
+
+
+class ImportedFAQSerializer(serializers.ModelSerializer):
+    disease_code = serializers.CharField(source='disease.code', read_only=True)
+
+    class Meta:
+        model = ImportedFAQ
+        fields = ['id', 'disease', 'disease_code', 'focus', 'question', 'answer',
+                  'language', 'source_name', 'source_url', 'dataset_url', 'dataset_revision',
+                  'source_file', 'license', 'attribution', 'review_status', 'imported_at']
 
 
 def check_anonymized(question, answer, attested):

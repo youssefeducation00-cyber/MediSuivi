@@ -1,3 +1,4 @@
+import '../../core/widgets/ms_search_field.dart';
 import '../../core/widgets/ms_page.dart';
 import '../../core/widgets/ms_components.dart';
 import '../specs/screen_spec.dart';
@@ -169,14 +170,10 @@ class _FaqScreenState extends State<FaqScreen> {
               ),
             ),
         ],
-        TextField(
-          decoration: InputDecoration(
-            labelText: tr(
-              'Recherche par mots-clés',
-              'البحث بالكلمات المفتاحية',
-            ),
-          ),
-          onChanged: (v) => setState(() => query = v),
+        MsSearchField(
+          value: query,
+          label: tr('Recherche par mots-clés', 'البحث بالكلمات المفتاحية'),
+          onChanged: (value) => setState(() => query = value),
         ),
         const SizedBox(height: 20),
         Wrap(

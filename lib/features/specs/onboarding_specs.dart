@@ -328,6 +328,7 @@ final onboardingSpecs = <ScreenSpec>[
     title: 'Vos données, vos choix',
     subtitle: 'Vous gardez le contrôle sur le partage de votre dossier.',
     blocks: [
+      info('Loi 09-08 et données personnelles', 'En connaître plus'),
       cardList([
         item(
           'Partage avec un spécialiste',
@@ -343,7 +344,7 @@ final onboardingSpecs = <ScreenSpec>[
         ),
         item(
           'Assistance IA',
-          subtitle: 'Option facultative et indépendante. Aucun fournisseur IA n’est actuellement connecté : aucun document ni donnée médicale n’est envoyé à une IA. Vous gardez la validation des informations.',
+          subtitle: 'Option facultative et indépendante. Lorsqu’un service IA est configuré, seule une traduction du texte anonymisé choisi par le médecin peut être proposée, avec un consentement distinct. Le médecin valide la version exacte avant toute réponse.',
           badge: 'Actif',
           icon: Icons.auto_awesome_outlined,
         ),
@@ -356,7 +357,7 @@ final onboardingSpecs = <ScreenSpec>[
         'Stockage et contrôle',
         AuthService.demoMode
             ? 'Le dossier médical et les photos restent sur cet appareil pour le moment. La synchronisation médicale avec le serveur n’est pas active. L’accès à la caméra est demandé uniquement au moment de prendre une photo.'
-            : 'Le profil, les maladies et les antécédents sont enregistrés dans votre compte. Les mesures, traitements, rappels et photos restent sur cet appareil. L’accès à la caméra est demandé au moment de prendre une photo.',
+            : 'Votre dossier, vos mesures, traitements, rappels et documents sont enregistrés dans votre compte. Seuls les éléments choisis sont joints à une demande. L’accès à la caméra est demandé au moment de prendre une photo.',
       ),
       info(
         'Modifier mes choix',

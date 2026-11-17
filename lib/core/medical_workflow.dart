@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'app_store.dart';
 
 /// Local demonstration of the specification. Server authorization must repeat
@@ -33,7 +35,9 @@ class MedicalWorkflow {
     if (text.trim().isEmpty || text.trim().length > 4000 || !consent) {
       throw StateError('Question et consentement requis');
     }
-    final id = 'Q-${DateTime.now().microsecondsSinceEpoch}';
+    final random = Random.secure();
+    final id =
+        'Q-${List.generate(4, (_) => random.nextInt(1 << 32).toString().padLeft(10, '0')).join()}';
     await store.add('requests', {
       'id': id,
       'patient': 'patient-demo',

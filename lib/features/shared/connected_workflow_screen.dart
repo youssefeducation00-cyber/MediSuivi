@@ -1,3 +1,5 @@
+import '../../core/widgets/ms_search_field.dart';
+
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 
@@ -11,6 +13,7 @@ import '../../core/widgets/ms_components.dart';
 import '../../core/widgets/ms_page.dart';
 import '../../core/widgets/ms_request_card.dart';
 import '../specs/screen_spec.dart';
+import 'reference_library_screen.dart';
 
 /// The connected workflow never trusts the demo/local dossier for approvals,
 /// assignment, specialist identity or access to attachments.
@@ -45,6 +48,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
   int? category, specialist, editorRevision;
   String language = 'fr', filter = 'all', query = '';
   int? diseaseFilter;
+  String sortOrder = 'oldest';
   final attested = <int>{};
   bool get patient => AppStore.instance.role == 'patient';
   bool get doctor => AppStore.instance.role == 'doctor';
@@ -212,11 +216,12 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
     String label,
     Future<void> Function() operation, {
     bool danger = false,
+    bool enabled = true,
     bool resetEditor = false,
   }) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: OutlinedButton(
-      onPressed: busy || loading
+      onPressed: busy || loading || !enabled
           ? null
           : () => perform(operation, resetEditor: resetEditor),
       style: danger
@@ -375,15 +380,56 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
               ),
         )
         .toList();
+    visible.sort((a, b) {
+      if (sortOrder == 'status') {
+        const order = [
+          'submitted',
+          'clarification',
+          'assigned',
+          'review',
+          'answered',
+          'rejected',
+          'closed',
+        ];
+        final comparison = order
+            .indexOf(a['status'])
+            .compareTo(order.indexOf(b['status']));
+        if (comparison != 0) return comparison;
+      }
+      final comparison = (a['created_at'] as String? ?? '').compareTo(
+        b['created_at'] as String? ?? '',
+      );
+      return sortOrder == 'newest' ? -comparison : comparison;
+    });
     return [
       ExpansionTile(
         title: Text(tr('Recherche et pathologie', 'البحث والمرض')),
         children: [
-          TextField(
+          DropdownButtonFormField<String>(
+            initialValue: sortOrder,
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              labelText: tr('Rechercher une demande', 'البحث عن طلب'),
+              labelText: tr('Tri pour traitement', 'ترتيب المعالجة'),
             ),
+            items: [
+              DropdownMenuItem(
+                value: 'oldest',
+                child: Text(tr('Plus anciennes en premier', 'الأقدم أولاً')),
+              ),
+              DropdownMenuItem(
+                value: 'newest',
+                child: Text(tr('Plus récentes en premier', 'الأحدث أولاً')),
+              ),
+              DropdownMenuItem(
+                value: 'status',
+                child: Text(tr('Par statut', 'حسب الحالة')),
+              ),
+            ],
+            onChanged: (v) => setState(() => sortOrder = v!),
+          ),
+
+          MsSearchField(
+            value: query,
+            label: tr('Rechercher une demande', 'البحث عن طلب'),
             onChanged: (value) => setState(() => query = value),
           ),
           const SizedBox(height: 12),
@@ -487,6 +533,98 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         ),
       ),
       const SizedBox(height: 16),
+      if (moderator) ...[
+        Text(
+          '${tr('Questions de ce patient', 'أسئلة هذا المريض')} : ${q['patient_question_count'] ?? '—'}',
+        ),
+        action(
+          tr('Suspendre le compte patient', 'تعليق حساب المريض'),
+          () async {
+            final detail = TextEditingController();
+            final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text(tr('Suspendre le compte', 'تعليق الحساب')),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tr(
+                        'Le patient ne pourra plus se connecter. Son historique sera conservé. La réactivation se fait par l’administration.',
+                        'لن يتمكن المريض من الدخول. سيُحفظ السجل وتتم إعادة التفعيل من الإدارة.',
+                      ),
+                    ),
+                    TextField(
+                      controller: detail,
+                      maxLength: 4000,
+                      decoration: InputDecoration(
+                        labelText: tr('Motif obligatoire *', 'السبب *'),
+                      ),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(tx('Annuler')),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      if (detail.text.trim().isNotEmpty) {
+                        Navigator.pop(ctx, true);
+                      }
+                    },
+                    child: Text(tr('Suspendre', 'تعليق')),
+                  ),
+                ],
+              ),
+            );
+            final motivation = detail.text.trim();
+            // Dialog controllers are released after its closing animation.
+            Future.delayed(const Duration(seconds: 1), detail.dispose);
+            if (confirmed == true) {
+              await api.transition(id, 'suspend-patient', {
+                'detail': motivation,
+              });
+            }
+          },
+          danger: true,
+          enabled: q['patient_active'] == true,
+        ),
+        if (q['patient_active'] == false)
+          Text(tr('Compte patient suspendu', 'حساب المريض معلق')),
+      ],
+      if (doctor &&
+          contextData?['patient_context'] is Map &&
+          (contextData!['patient_context'] as Map).isNotEmpty)
+        MsCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(
+                  'Contexte patient joint à la question',
+                  'معلومات المريض المرفقة بالسؤال',
+                ),
+              ),
+              Text(
+                '${tr('Âge', 'العمر')} : ${contextData!['patient_context']['age'] ?? '—'}',
+              ),
+              Text(
+                '${tr('Sexe', 'الجنس')} : ${contextData!['patient_context']['sex'] ?? '—'}',
+              ),
+              if (contextData!['patient_context']['no_known_allergies'] == true)
+                Text(tr('Aucune allergie connue', 'لا توجد حساسية معروفة')),
+              for (final h
+                  in contextData!['patient_context']['history'] as List? ?? [])
+                Text('${h['label']} : ${h['note'] ?? ''}'),
+              for (final t
+                  in contextData!['patient_context']['treatments'] as List? ??
+                      [])
+                Text('${t['text'] ?? t['name'] ?? ''}'),
+            ],
+          ),
+        ),
       if (patient) ...[
         if (approved != null &&
             approved['revision'] == q['revision'] &&
@@ -1165,6 +1303,24 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             ...detail(question!)
           else if (widget.route == '/patient/notifications') ...[
             Text(
+              '${rows.where((r) => r['is_read'] != true).length} ${tr('non lues', 'غير مقروءة')}',
+            ),
+            if (rows.any((r) => r['is_read'] != true))
+              action(
+                tr('Tout marquer comme lu', 'تحديد الكل كمقروء'),
+                () async {
+                  await api.auth.api(
+                    'questions/read-notifications',
+                    body: {
+                      'ids': rows
+                          .where((r) => r['is_read'] != true)
+                          .map((r) => r['id'])
+                          .toList(),
+                    },
+                  );
+                },
+              ),
+            Text(
               tr(
                 'Les 200 dernières mises à jour de vos demandes. Les notifications système ne sont pas activées.',
                 'آخر 200 تحديث لطلباتك. إشعارات النظام غير مفعلة.',
@@ -1182,20 +1338,47 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             for (final row in rows)
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.notifications_outlined),
+                  leading: Icon(
+                    row['is_read'] == true
+                        ? Icons.notifications_none
+                        : Icons.mark_email_unread_outlined,
+                  ),
                   title: Text(status(row['status'])),
                   subtitle: Text(
                     '${date(row['created_at'])}\n${row['detail'] ?? ''}',
                   ),
-                  onTap: () => Navigator.of(context).pushNamed(
-                    '/patient/validated-answer',
-                    arguments: row['question_id'],
-                  ),
+                  onTap: busy
+                      ? null
+                      : () => perform(() async {
+                          if (row['is_read'] != true) {
+                            await api.auth.api(
+                              'questions/read-notifications',
+                              body: {
+                                'ids': [row['id']],
+                              },
+                            );
+                          }
+                          if (!context.mounted) return;
+                          await Navigator.of(context).pushNamed(
+                            '/patient/validated-answer',
+                            arguments: row['question_id'],
+                          );
+                        }),
                 ),
               ),
           ] else
             ...requestList(),
         ],
+        if (role == 'doctor' || role == 'moderator')
+          TextButton.icon(
+            icon: const Icon(Icons.library_books_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ReferenceLibraryScreen(),
+              ),
+            ),
+            label: Text(tr('Bibliothèque de références', 'مكتبة المراجع')),
+          ),
         if (role == 'doctor' && !faq)
           TextButton(
             onPressed: () =>

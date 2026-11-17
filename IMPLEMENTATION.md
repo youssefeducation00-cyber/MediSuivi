@@ -1,5 +1,7 @@
 # MediSuivi : implémentation actuelle
 
+**État actuel : 17 novembre 2026.** Le [bilan des améliorations](docs/AMELIORATIONS_2026_11_17.md) décrit la nouvelle page de confidentialité réelle, l’export, le changement de mot de passe, la fermeture et purge à échéance des comptes, la gestion des antécédents/documents et les notifications lues/non lues. Les paragraphes datés ci-dessous sont historiques.
+
 Lot de conformité du 13 novembre 2026 : le circuit connecté patient → modérateur
 → médecin → patient et la FAQ sont maintenant intégrés aux écrans Flutter.
 Consentements, pièces sélectionnées, annuaire vérifié, versions exactes,

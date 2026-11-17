@@ -113,7 +113,7 @@ void main() {
       await tester.tap(find.text('Continuer'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Choisissez au moins une maladie'),
+        find.textContaining('Choisissez une maladie ou cochez'),
         findsOneWidget,
       );
       for (final d in ['Hypertension', 'Asthme']) {

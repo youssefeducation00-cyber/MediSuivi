@@ -26,14 +26,30 @@ class AnswerSerializer(serializers.ModelSerializer):
         fields = ['id', 'revision', 'text', 'language', 'validated_at']
 
 
+class SuspensionSerializer(serializers.Serializer):
+    detail = serializers.CharField(max_length=4000)
+
+
 class QuestionSerializer(serializers.ModelSerializer):
     events = EventSerializer(many=True, read_only=True)
     approved = serializers.SerializerMethodField()
+    patient_active = serializers.SerializerMethodField()
+    patient_question_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Question
-        fields = ['id', 'text', 'disease', 'language', 'status', 'consent', 'revision', 'created_at', 'updated_at', 'events', 'approved']
+        fields = ['id', 'text', 'disease', 'language', 'status', 'consent', 'revision', 'created_at', 'updated_at', 'events', 'approved', 'patient_active', 'patient_question_count']
         read_only_fields = fields
+
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
+    def get_patient_question_count(self, obj):
+        if self.context['request'].user.role != 'moderator':
+            return None
+        return getattr(obj, 'patient_question_total', None) if hasattr(obj, 'patient_question_total') else obj.patient.questions.count()
+
+    @extend_schema_field(serializers.BooleanField(allow_null=True))
+    def get_patient_active(self, obj):
+        return obj.patient.is_active if self.context['request'].user.role == 'moderator' else None
 
     @extend_schema_field(AnswerSerializer(allow_null=True))
     def get_approved(self, obj):
@@ -128,7 +144,12 @@ class ContextSerializer(serializers.Serializer):
     measurements = MeasurementSerializer(many=True, read_only=True)
     documents = DocumentSerializer(many=True, read_only=True)
     draft = AnswerSerializer(read_only=True, allow_null=True)
+    patient_context = serializers.DictField(read_only=True)
     dossier_measurements = serializers.ListField(child=serializers.DictField(), read_only=True)
     dossier_documents = serializers.ListField(child=serializers.DictField(), read_only=True)
     ai_available = serializers.BooleanField(read_only=True)
     ai_assistance_consent = serializers.BooleanField(read_only=True)
+
+
+class ReadNotificationsSerializer(serializers.Serializer):
+    ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=200, allow_empty=False)

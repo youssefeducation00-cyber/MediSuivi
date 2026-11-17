@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.db.models import Count
 from rest_framework.generics import get_object_or_404
 from django.http import FileResponse
 from pathlib import Path
@@ -11,9 +12,9 @@ from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.throttling import ScopedRateThrottle
 from accounts.permissions import IsPatient, IsModerator, IsSpecialist
 from medical.serializers import MeasurementSerializer, DocumentSerializer
-from .models import Question, WorkflowEvent
+from .models import Question, WorkflowEvent, NotificationReceipt
 from .serializers import (QuestionSerializer, CreateQuestionSerializer, ModerateSerializer, ClarifySerializer,
-                          DraftSerializer, ValidateAnswerSerializer, EmptySerializer, ContextSerializer, AnswerSerializer, FAQSourceSerializer, AITranslationSerializer)
+                          DraftSerializer, ValidateAnswerSerializer, EmptySerializer, ContextSerializer, AnswerSerializer, FAQSourceSerializer, AITranslationSerializer, SuspensionSerializer, ReadNotificationsSerializer)
 from . import services
 from .dossier_submission import DossierSubmissionSerializer, document_content
 from . import ai_assistance
@@ -37,20 +38,23 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
         if getattr(self, 'swagger_fake_view', False):
             return self.queryset.none()
         user = self.request.user
-        queryset = self.queryset.prefetch_related('events', 'answers')
+        queryset = self.queryset.filter(patient__deleted_at__isnull=True).prefetch_related('events', 'answers')
         if user.role == 'patient':
             queryset = queryset.filter(patient=user)
         elif user.role == 'specialist':
             if not user.professional_verified:
                 return queryset.none()
             queryset = queryset.filter(specialist=user, consent=True, status__in=['assigned', 'review', 'answered', 'closed'])
-        elif user.role != 'moderator':
+        elif user.role == 'moderator':
+            queryset = queryset.select_related('patient').annotate(patient_question_total=Count('patient__questions', distinct=True))
+        else:
             return queryset.none()
+        queryset = queryset.order_by('-created_at', '-pk')
         state = self.request.query_params.get('status')
         return queryset.filter(status=state) if state else queryset
 
     def get_permissions(self):
-        role_permissions = {'create': IsPatient, 'submit_dossier': IsPatient, 'notifications': IsPatient, 'translate': IsSpecialist, 'snapshot_document': IsSpecialist, 'moderate': IsModerator, 'clarify': IsPatient,
+        role_permissions = {'create': IsPatient, 'submit_dossier': IsPatient, 'notifications': IsPatient, 'read_notifications': IsPatient, 'translate': IsSpecialist, 'snapshot_document': IsSpecialist, 'suspend_patient': IsModerator, 'moderate': IsModerator, 'clarify': IsPatient,
                             'revoke': IsPatient, 'close': IsPatient, 'draft': IsSpecialist,
                             'validate_answer': IsSpecialist, 'context': IsSpecialist, 'document': IsSpecialist,
                             'faq_source': IsModerator}
@@ -78,15 +82,48 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
     @action(detail=False, methods=['get'])
     def notifications(self, request):
         events = WorkflowEvent.objects.filter(question__patient=request.user).exclude(actor=request.user).order_by('-created_at', '-pk')[:200]
-        return Response({'results': [{'id': event.pk, 'question_id': str(event.question_id),
+        read = set(NotificationReceipt.objects.filter(patient=request.user, event__in=events).values_list('event_id', flat=True))
+        return Response({'results': [{'id': event.pk, 'is_read': event.pk in read, 'question_id': str(event.question_id),
             'action': event.action, 'status': event.status, 'created_at': event.created_at,
             'detail': event.detail if event.action in ['clarify', 'reject'] else ''} for event in events], 'next': None})
+
+    @extend_schema(request=ReadNotificationsSerializer, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path='read-notifications')
+    @transaction.atomic
+    def read_notifications(self, request):
+        serializer = ReadNotificationsSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        ids = set(serializer.validated_data['ids'])
+        events = WorkflowEvent.objects.filter(pk__in=ids, question__patient=request.user).exclude(actor=request.user)
+        if events.count() != len(ids):
+            raise NotFound('Notification inaccessible.')
+        NotificationReceipt.objects.bulk_create([NotificationReceipt(patient=request.user, event=e) for e in events], ignore_conflicts=True)
+        return Response({'read': len(ids)})
 
     def transition(self, request, service):
         question = self.get_object()
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         question = service(question.pk, request.user, **serializer.validated_data)
+        return Response(QuestionSerializer(question, context=self.get_serializer_context()).data)
+
+    @extend_schema(request=SuspensionSerializer, responses=QuestionSerializer)
+    @action(detail=True, methods=['post'], url_path='suspend-patient')
+    @transaction.atomic
+    def suspend_patient(self, request, pk=None):
+        from accounts.models import User
+        question = self.get_object()
+        serializer = SuspensionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        patient = User.objects.select_for_update().get(pk=question.patient_id)
+        if patient.role != 'patient' or patient.is_staff or patient.is_superuser:
+            raise PermissionDenied('Ce compte ne peut pas être suspendu ici.')
+        if patient.is_active:
+            patient.is_active = False
+            patient.save(update_fields=['is_active'])
+            WorkflowEvent.objects.create(question=question, actor=request.user, action='suspend_patient',
+                status=question.status, detail=serializer.validated_data['detail'])
+        question.patient = patient
         return Response(QuestionSerializer(question, context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=['post'])
@@ -116,10 +153,10 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
     @action(detail=True, methods=['get'])
     @transaction.atomic
     def context(self, request, pk=None):
-        question = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        question = get_object_or_404(self.get_queryset().select_for_update(of=('self',)), pk=pk)
         services.specialist_access(question, request.user)
         answer = question.answers.filter(revision=question.revision, specialist=request.user).first()
-        return Response({'measurements': MeasurementSerializer(question.measurements.all(), many=True).data,
+        return Response({'patient_context': question.shared_snapshot.get('patient_context', {}), 'measurements': MeasurementSerializer(question.measurements.all(), many=True).data,
                          'documents': DocumentSerializer(question.documents.all(), many=True).data,
                          'draft': AnswerSerializer(answer).data if answer else None,
                          'ai_available': ai_assistance.available(), 'ai_assistance_consent': question.ai_assistance_consent,
@@ -133,7 +170,7 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
     @transaction.atomic
     def snapshot_document(self, request, pk=None, index=None):
         import io
-        question = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        question = get_object_or_404(self.get_queryset().select_for_update(of=('self',)), pk=pk)
         services.specialist_access(question, request.user)
         rows = question.shared_snapshot.get('documents', [])
         if int(index) >= len(rows):
@@ -169,7 +206,7 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
     @action(detail=True, methods=['get'], url_path=r'documents/(?P<document_id>[^/.]+)')
     @transaction.atomic
     def document(self, request, pk=None, document_id=None):
-        question = get_object_or_404(self.get_queryset().select_for_update(), pk=pk)
+        question = get_object_or_404(self.get_queryset().select_for_update(of=('self',)), pk=pk)
         services.specialist_access(question, request.user)
         try:
             document = question.documents.filter(pk=document_id).first()

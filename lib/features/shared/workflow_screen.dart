@@ -1,3 +1,4 @@
+import '../../core/widgets/ms_search_field.dart';
 import '../../core/widgets/ms_page.dart';
 import '../../core/widgets/ms_components.dart';
 import '../../core/widgets/ms_request_card.dart';
@@ -171,12 +172,10 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          TextField(
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: tx('Rechercher une demande'),
-            ),
-            onChanged: (v) => setState(() => query = v),
+          MsSearchField(
+            value: query,
+            label: tx('Rechercher une demande'),
+            onChanged: (value) => setState(() => query = value),
           ),
           const SizedBox(height: 12),
         ],

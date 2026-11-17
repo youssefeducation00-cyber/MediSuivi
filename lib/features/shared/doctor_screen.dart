@@ -1,3 +1,5 @@
+import '../../core/widgets/ms_search_field.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
@@ -159,11 +161,9 @@ class _DoctorScreenState extends State<DoctorScreen> {
   );
 
   List<Widget> requestList({bool dashboard = false}) => [
-    TextField(
-      decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.search),
-        labelText: tr('Rechercher une demande', 'البحث عن طلب'),
-      ),
+    MsSearchField(
+      value: query,
+      label: tr('Rechercher une demande', 'البحث عن طلب'),
       onChanged: (value) => setState(() => query = value),
     ),
     const SizedBox(height: 12),

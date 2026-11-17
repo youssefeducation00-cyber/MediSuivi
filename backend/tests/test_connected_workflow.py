@@ -197,7 +197,7 @@ class ConnectedWorkflowTests(APITestCase):
         source = self.client.get(f'/api/v1/questions/{qid}/faq-source/').data['source']
         data = {'source': source, 'disease': self.disease.pk, 'question': 'Contenu synthétique',
             'answer': 'Information générale fictive.', 'language': 'fr', 'anonymized': True,
-            'synonyms': ['contrôle', 'مُتَابَعَة']}
+            'synonyms': ['contrôle', 'مُتَابَعَة', 'Œdème', 'Æther', 'ٱختبار']}
         proposal = self.post('faq-proposals', data)
         self.assertEqual(proposal.status_code, 201, proposal.data)
         publish = {k: proposal.data[k] for k in ['question', 'answer', 'language', 'revision', 'synonyms']}
@@ -206,7 +206,7 @@ class ConnectedWorkflowTests(APITestCase):
         self.assertEqual(self.post(f"faq-proposals/{proposal.data['id']}/publish", {**publish, 'synonyms': ['changed']}).status_code, 400)
         self.assertEqual(self.post(f"faq-proposals/{proposal.data['id']}/publish", publish).status_code, 200)
         self.assertEqual(self.client.get('/api/v1/faq-proposals/').data['results'], [])
-        for query in ['controle', 'متابعة']:
+        for query in ['controle', 'متابعة', 'oedeme', 'aether', 'اختبار']:
             results = self.client.get('/api/v1/faq/', {'search': query, 'language': 'fr'}).data['results']
             self.assertEqual(len(results), 1)
         self.assertEqual(self.client.get('/api/v1/faq/', {'search': 'controle', 'language': 'ar'}).data['results'], [])

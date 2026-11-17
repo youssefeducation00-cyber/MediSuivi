@@ -13,9 +13,38 @@ from .serializers import PublicFAQSerializer, PrepareFAQSerializer, PublishFAQSe
 import unicodedata
 
 
+class ImportedFAQViewSet(viewsets.ReadOnlyModelViewSet):
+    """English archival references, never part of the patient FAQ feed."""
+    from .serializers import ImportedFAQSerializer
+    serializer_class = ImportedFAQSerializer
+
+    def get_permissions(self):
+        from rest_framework.permissions import BasePermission
+
+        class VerifiedProfessional(BasePermission):
+            def has_permission(self, request, view):
+                u = request.user
+                return u.is_authenticated and (u.role == 'moderator' or
+                    (u.role == 'specialist' and u.professional_verified))
+        return [VerifiedProfessional()]
+
+    def get_queryset(self):
+        from .models import ImportedFAQ
+        qs = ImportedFAQ.objects.select_related('disease').all()
+        disease = self.request.query_params.get('disease', '')
+        if disease:
+            qs = qs.filter(disease__code=disease)
+        search = self.request.query_params.get('search', '').strip()
+        if len(search) > 200:
+            raise ValidationError('Recherche limitée à 200 caractères.')
+        for word in search.split():
+            qs = qs.filter(Q(question__icontains=word) | Q(answer__icontains=word) | Q(focus__icontains=word))
+        return qs
+
+
 def normalized(text):
     text = ''.join(char for char in unicodedata.normalize('NFKD', text.lower()) if not unicodedata.combining(char))
-    return text.translate(str.maketrans({'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ى': 'ي', 'ـ': ''}))
+    return text.translate(str.maketrans({'أ': 'ا', 'إ': 'ا', 'آ': 'ا', 'ٱ': 'ا', 'ى': 'ي', 'ـ': '', 'œ': 'oe', 'æ': 'ae'}))
 
 
 class FAQViewSet(viewsets.ReadOnlyModelViewSet):

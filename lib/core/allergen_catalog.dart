@@ -1,3 +1,5 @@
+import 'search_text.dart';
+
 /// Selection aid, not an exhaustive medical classification or a diagnosis.
 /// Sources: https://www.nhs.uk/conditions/allergies/
 /// https://www.fda.gov/food/buy-store-serve-safe-food/food-allergies-what-you-need-know
@@ -43,22 +45,4 @@ const allergenCatalog = <String, String>{
   'Autre allergène (à préciser)': 'مسبب حساسية آخر (يرجى التحديد)',
 };
 
-String normalizeAllergen(String value) {
-  var result = value.toLowerCase();
-  for (final group in [
-    'àâä:a',
-    'éèêë:e',
-    'îï:i',
-    'ôö:o',
-    'ùûü:u',
-    'ç:c',
-    'œ:oe',
-    'أإآ:ا',
-  ]) {
-    final parts = group.split(':');
-    for (final rune in parts.first.runes) {
-      result = result.replaceAll(String.fromCharCode(rune), parts.last);
-    }
-  }
-  return result.trim();
-}
+String normalizeAllergen(String value) => normalizeSearch(value);

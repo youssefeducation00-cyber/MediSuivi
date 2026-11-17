@@ -67,6 +67,69 @@ void main() {
     const FlutterSecureStorage().unregisterAllListeners();
   });
 
+  test('Medical history and other diseases are saved and reloaded in their own categories', () async {
+    await store.enterAccount();
+    await store.add('record:Antécédents médicaux', {
+      'text': 'Antécédent médical déclaré',
+    });
+    await store.add('record:Autres maladies', {
+      'text': 'Autre maladie déclarée',
+    });
+    expect(server['history'], hasLength(2));
+    expect((server['history'] as List).map((r) => r['kind']), [
+      'history',
+      'other',
+    ]);
+    await store.enterAccount();
+    expect(
+      store.list('record:Antécédents médicaux').single['text'],
+      'Antécédent médical déclaré',
+    );
+    expect(
+      store.list('record:Autres maladies').single['text'],
+      'Autre maladie déclarée',
+    );
+    expect(store.list('record:Chirurgies / hospitalisations'), isEmpty);
+  });
+
+  test('Previously unsynced medical categories are recovered once without resurrecting later deletions', () async {
+    server['revision'] = 5;
+    server['collections'] = {
+      'preferences': [
+        {'noMedicalHistory': true, 'noOtherDiseases': true},
+      ],
+    };
+    final key =
+        'medisuivi.account.v1:${Uri.encodeComponent(AuthService.instance.baseUrl)}:17';
+    await const FlutterSecureStorage().write(
+      key: key,
+      value: jsonEncode({
+        'dossierRevision': 5,
+        'record:Antécédents médicaux': [
+          {'text': 'Ancien antécédent local'},
+        ],
+        'record:Autres maladies': [
+          {'text': 'Ancienne maladie locale'},
+        ],
+      }),
+    );
+    await store.enterAccount();
+    expect(writes, hasLength(1));
+    expect(server['history'], hasLength(2));
+    final preferences = server['collections']['preferences'].first as Map;
+    expect(preferences['additionalHistoryMigrated'], true);
+    expect(preferences['noMedicalHistory'], false);
+    expect(preferences['noOtherDiseases'], false);
+    await store.enterAccount();
+    expect(writes, hasLength(1));
+    server['history'] = <Map<String, dynamic>>[];
+    server['revision'] = (server['revision'] as int) + 1;
+    await store.enterAccount();
+    expect(writes, hasLength(1));
+    expect(store.list('record:Antécédents médicaux'), isEmpty);
+    expect(store.list('record:Autres maladies'), isEmpty);
+  });
+
   test('Normal save entry points persist profile, diseases and structured history and reload from server', () async {
     await store.enterAccount();
     await store.savePatientProfile({

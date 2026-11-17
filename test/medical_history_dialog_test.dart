@@ -47,11 +47,11 @@ void main() {
       'sesame',
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
-    await tester.pumpAndSettle();
+    // Results are visible immediately; no dropdown needs to be opened.
+
     expect(find.text('Sésame'), findsOneWidget);
     expect(find.text('Lait'), findsNothing);
-    await tester.tap(find.text('Sésame'));
+    await tester.tap(find.byKey(const ValueKey('allergen-option:Sésame')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('reaction')));
     await tester.enterText(find.byKey(const ValueKey('reaction')), 'Urticaire');

@@ -25,6 +25,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String? submissionId, submissionSignature;
   String disease = 'Diabète';
   bool consent = false;
+  bool sharePatientContext = false;
   bool aiConsent = false;
   bool busy = false;
   String? error;
@@ -69,6 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
           isArabic,
           consent,
           aiConsent,
+          sharePatientContext,
           selected.toList()..sort(),
           selectedDocuments.toList()..sort(),
           AppStore.instance.data['dossierRevision'],
@@ -83,6 +85,7 @@ class _ChatScreenState extends State<ChatScreen> {
           disease: disease,
           language: isArabic ? 'ar' : 'fr',
           consent: consent,
+          sharePatientContext: sharePatientContext,
           measurements: selected.toList()..sort(),
           documents: selectedDocuments.toList()..sort(),
           aiConsent: aiConsent,
@@ -177,7 +180,7 @@ class _ChatScreenState extends State<ChatScreen> {
           isExpanded: true,
           itemHeight: null,
           initialValue: disease,
-          decoration: InputDecoration(labelText: tr('Pathologie', 'المرض')),
+          decoration: InputDecoration(labelText: tr('Pathologie *', 'المرض *')),
           items: [
             for (final d in diseases)
               DropdownMenuItem(value: d, child: Text(diseaseLabel(d))),
@@ -196,7 +199,7 @@ class _ChatScreenState extends State<ChatScreen> {
           maxLines: 8,
           maxLength: 4000,
           decoration: InputDecoration(
-            labelText: tr('Votre question', 'سؤالك'),
+            labelText: tr('Votre question *', 'سؤالك *'),
             hintText: tr(
               'Décrivez votre question et le contexte utile.',
               'اكتب سؤالك والمعلومات المفيدة.',
@@ -251,6 +254,22 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
         ],
+        if (MedicalApi.connected)
+          CheckboxListTile(
+            value: sharePatientContext,
+            onChanged: busy
+                ? null
+                : (v) => setState(() => sharePatientContext = v == true),
+            title: Text(
+              tr('Joindre mon contexte patient', 'إرفاق معلوماتي الصحية'),
+            ),
+            subtitle: Text(
+              tr(
+                'Âge, sexe, antécédents, allergies et traitements seront copiés avec cette question et accessibles au médecin affecté.',
+                'سيتم إرفاق العمر والجنس والسوابق والحساسية والعلاجات بهذا السؤال للطبيب المعين.',
+              ),
+            ),
+          ),
         CheckboxListTile(
           value: consent,
           onChanged: busy ? null : (v) => setState(() => consent = v!),

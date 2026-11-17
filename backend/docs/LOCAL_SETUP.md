@@ -1,5 +1,18 @@
 # Backend local Windows
 
+## Après une modification du code ou des migrations
+
+Utiliser depuis la racine du projet :
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/start_backend.ps1
+```
+
+Le script redémarre par défaut le serveur Django de **ce projet uniquement**, applique les migrations et recharge les modèles. Cela évite qu’un ancien processus `--noreload` continue à utiliser un schéma antérieur. Il refuse d’arrêter un autre programme occupant le port 8000. L’option `-ReuseRunning` est réservée au cas où l’on souhaite explicitement conserver le processus existant.
+
+`tools/local_backend.py up` peut réutiliser une API déjà lancée ; cette commande seule ne recharge pas son code en mémoire.
+
+
 ## Vérification du 12 novembre 2026
 
 PostgreSQL et Django ont été redémarrés. La connexion à la base persistante

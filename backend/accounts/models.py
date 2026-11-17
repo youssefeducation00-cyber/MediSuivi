@@ -39,6 +39,11 @@ class User(AbstractUser):
     available = models.BooleanField(default=True)
     phone = models.CharField(max_length=30, blank=True)
     language = models.CharField(max_length=2, choices=[('fr', 'Français'), ('ar', 'Arabe')], default='fr')
+    privacy_notice_version = models.CharField(max_length=40, blank=True)
+    privacy_notice_accepted_at = models.DateTimeField(null=True, blank=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    purge_after = models.DateTimeField(null=True, blank=True, db_index=True)
+    purged_at = models.DateTimeField(null=True, blank=True)
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = []
     objects = UserManager()
@@ -54,3 +59,8 @@ class LoginChallenge(models.Model):
     consumed = models.BooleanField(default=False)
     attempts = models.PositiveSmallIntegerField(default=0)
     purpose = models.CharField(max_length=16, choices=[('verify', 'Verify'), ('login', 'Login'), ('reset', 'Reset')])
+
+
+class PendingFileDeletion(models.Model):
+    name = models.CharField(max_length=512, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)

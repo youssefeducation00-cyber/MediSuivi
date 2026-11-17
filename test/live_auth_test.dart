@@ -44,6 +44,8 @@ void main() {
       try {
         final patient = fixture['patient'] as String;
         await auth.register({
+          'privacy_notice_accepted': true,
+          'privacy_notice_version': '09-08-2026-11-17-v2',
           'email': patient,
           'password': password,
           'language': 'fr',
@@ -115,6 +117,21 @@ void main() {
           store.list('record:Antécédents familiaux').single['relationship'],
           'Mère',
         );
+        await store.add('record:Antécédents médicaux', {
+          'text': 'Antécédent du test HTTP',
+        });
+        await store.add('record:Autres maladies', {
+          'text': 'Autre maladie du test HTTP',
+        });
+        await store.enterAccount();
+        expect(
+          store.list('record:Antécédents médicaux').single['text'],
+          'Antécédent du test HTTP',
+        );
+        expect(
+          store.list('record:Autres maladies').single['text'],
+          'Autre maladie du test HTTP',
+        );
         await auth.refresh();
         expect((await auth.me())['email'], patient);
         await auth.logout();
@@ -139,6 +156,8 @@ void main() {
         await auth.logout();
         final specialist = fixture['specialist'] as String;
         await auth.register({
+          'privacy_notice_accepted': true,
+          'privacy_notice_version': '09-08-2026-11-17-v2',
           'email': specialist,
           'password': password,
           'specialty': 'Test',
@@ -159,6 +178,37 @@ void main() {
         await auth.verify(await codeFor(moderator), mfa: true);
         expect(auth.role, 'moderator');
         await auth.logout();
+        expect(
+          await auth.login(patient, newPassword, professional: false),
+          true,
+        );
+        final privacy = await auth.api('auth/privacy');
+        expect(privacy['account']['email'], patient);
+        final exported = await auth.api('auth/data-export');
+        expect(exported['account']['email'], patient);
+        expect(
+          exported['dossier']['profile']['address'],
+          'Adresse du test HTTP',
+        );
+        final changedPassword = '${newPassword}Changed2!';
+        await auth.api(
+          'auth/change-password',
+          body: {
+            'current_password': newPassword,
+            'new_password': changedPassword,
+          },
+        );
+        await auth.clear();
+        expect(
+          await auth.login(patient, changedPassword, professional: false),
+          true,
+        );
+        final closed = await auth.api(
+          'auth/delete-account',
+          body: {'password': changedPassword, 'confirmation': 'SUPPRIMER'},
+        );
+        expect(closed['purge_after'], isNotNull);
+        await expectLater(auth.me(), throwsA(isA<AuthFailure>()));
       } finally {
         client.close();
       }

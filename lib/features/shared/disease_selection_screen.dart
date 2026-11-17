@@ -18,16 +18,18 @@ class _DiseaseSelectionScreenState extends State<DiseaseSelectionScreen> {
   final store = AppStore.instance;
   late final existing = store.patientDiseases.toSet();
   late final selected = {...existing};
+  late bool noKnownDiseases =
+      store.data['noKnownDiseases'] == true && existing.isEmpty;
   bool busy = false;
   String? error;
 
   Future<void> save() async {
     if (busy) return;
-    if (selected.isEmpty) {
+    if (selected.isEmpty && !noKnownDiseases) {
       setState(
         () => error = tr(
-          'Choisissez au moins une maladie pour commencer votre suivi.',
-          'اختر مرضاً واحداً على الأقل لبدء المتابعة.',
+          'Choisissez une maladie ou cochez « Aucune des maladies proposées ».',
+          'اختر مرضاً أو حدد عدم وجود أي من الأمراض المقترحة.',
         ),
       );
       return;
@@ -37,7 +39,10 @@ class _DiseaseSelectionScreenState extends State<DiseaseSelectionScreen> {
       error = null;
     });
     try {
-      await store.savePatientDiseases(selected);
+      await store.savePatientDiseases(
+        selected,
+        noKnownDiseases: noKnownDiseases,
+      );
       if (widget.onboarding) {
         await store.set('onboardingRoute', '/general-info');
       }
@@ -111,6 +116,7 @@ class _DiseaseSelectionScreenState extends State<DiseaseSelectionScreen> {
                             value == true
                                 ? selected.add(disease)
                                 : selected.remove(disease);
+                            if (selected.isNotEmpty) noKnownDiseases = false;
                             error = null;
                           }),
                     secondary: Icon(
@@ -164,6 +170,30 @@ class _DiseaseSelectionScreenState extends State<DiseaseSelectionScreen> {
         ),
         const SizedBox(height: 12),
       ],
+      if (widget.onboarding || existing.isEmpty)
+        CheckboxListTile(
+          key: const ValueKey('no-known-diseases'),
+          value: noKnownDiseases,
+          title: Text(
+            tr(
+              'Aucune des maladies proposées',
+              'لا يوجد أي من الأمراض المقترحة',
+            ),
+          ),
+          subtitle: Text(
+            tr(
+              'Je ne suis pas diagnostiqué pour ces maladies. Les autres maladies pourront être renseignées dans les antécédents.',
+              'لم يتم تشخيصي بهذه الأمراض. يمكن تسجيل الأمراض الأخرى في السوابق المرضية.',
+            ),
+          ),
+          onChanged: busy
+              ? null
+              : (value) => setState(() {
+                  noKnownDiseases = value == true;
+                  if (noKnownDiseases) selected.clear();
+                  error = null;
+                }),
+        ),
       if (error != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 16),

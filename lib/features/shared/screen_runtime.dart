@@ -1,3 +1,8 @@
+import '../../core/patient_dossier.dart';
+import '../../core/search_text.dart';
+import '../../core/widgets/ms_search_field.dart';
+import '../../core/privacy_notice.dart';
+import '../../core/dossier_declarations.dart';
 import '../../core/app_language.dart';
 import 'family_history_dialog.dart';
 import 'medical_history_dialog.dart';
@@ -43,6 +48,9 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
   int? resetChallenge;
   bool saving = false;
   bool optionalExpanded = false;
+  final otherDiabetesAnchor = GlobalKey();
+  final otherDiabetesFocus = FocusNode();
+  bool privacyAccepted = false;
   static const optionalFields = ['Groupe sanguin', 'Taille (cm)', 'Poids (kg)'];
   AuthFailure? authError;
   final errorAnchor = GlobalKey();
@@ -178,6 +186,7 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
     for (final f in fields.values) {
       f.dispose();
     }
+    otherDiabetesFocus.dispose();
     super.dispose();
   }
 
@@ -315,6 +324,10 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         'email': email.toLowerCase(),
         'password': password,
         'language': isArabic ? 'ar' : 'fr',
+        if (!professional) ...{
+          'privacy_notice_accepted': privacyAccepted,
+          'privacy_notice_version': privacyNoticeVersion,
+        },
         if (professional) ...{
           'first_name': names.first,
           'last_name': names.skip(1).join(' '),
@@ -445,6 +458,58 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
       authError = null;
     });
     try {
+      final validatesFields =
+          !AuthService.demoMode &&
+          ((route == '/patient-signup' && action.route == '/verify-account') ||
+              (route == '/doctor-access-request' &&
+                  action.route == '/professional-verification') ||
+              (route == '/general-info' &&
+                  action.route == '/history-allergies'));
+      if (validatesFields) {
+        final missing = fields.entries.where(
+          (e) =>
+              requiredField(widget.spec.blocks[e.key].title) &&
+              e.value.text.trim().isEmpty,
+        );
+        if (missing.isNotEmpty) {
+          throw AuthFailure(
+            'Remplissez les champs obligatoires : ${missing.map((e) => tx(widget.spec.blocks[e.key].title!)).join(', ')}.',
+            'يرجى ملء جميع الحقول الإلزامية المشار إليها بنجمة.',
+          );
+        }
+      }
+      if (route == '/history-allergies' &&
+          action.route == '/treatments-setup') {
+        final missing = dossierDeclarations.entries.where(
+          (entry) =>
+              entry.key.startsWith('record:') &&
+              store.list(entry.key).isEmpty &&
+              store.data[entry.value.key] != true,
+        );
+        if (missing.isNotEmpty) {
+          throw AuthFailure(
+            'Renseignez chaque rubrique ou cochez son absence : ${missing.map((e) => e.key.substring(7)).join(', ')}.',
+            'أكمل كل قسم أو حدد عدم وجود معلومات فيه.',
+          );
+        }
+      }
+      if (route == '/treatments-setup' &&
+          action.route == '/tracking-settings' &&
+          store.list('treatments').isEmpty &&
+          store.data['noCurrentTreatments'] != true) {
+        throw const AuthFailure(
+          'Ajoutez un traitement ou cochez « Aucun traitement en cours ».',
+          'أضف علاجاً أو حدد عدم وجود علاج حالي.',
+        );
+      }
+      if (route == '/patient-signup' &&
+          action.route == '/verify-account' &&
+          !privacyAccepted) {
+        throw const AuthFailure(
+          'Lisez la notice « En connaître plus » et cochez votre accord avant de continuer.',
+          'اقرأ إشعار «معرفة المزيد» وحدد موافقتك قبل المتابعة.',
+        );
+      }
       if (await authenticateAction(action)) return;
       if (route == '/tracking-settings' &&
           action.route != null &&
@@ -678,6 +743,147 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
     }
   }
 
+  Widget privacyInformation() => TextButton.icon(
+    key: const ValueKey('privacy-learn-more'),
+    onPressed: () => showPrivacyNotice(context),
+    icon: const Icon(Icons.privacy_tip_outlined),
+    label: Text(tr('En connaître plus', 'معرفة المزيد')),
+  );
+
+  Widget absenceCheckbox(String collection) {
+    final declaration = dossierDeclarations[collection]!;
+    final hasRecords = store.list(collection).isNotEmpty;
+    return CheckboxListTile(
+      key: ValueKey(declaration.key),
+      title: Text(tr(declaration.fr, declaration.ar)),
+      subtitle: hasRecords
+          ? Text(
+              tr(
+                'Des informations sont déjà déclarées dans cette rubrique.',
+                'توجد معلومات مسجلة في هذا القسم.',
+              ),
+            )
+          : null,
+      value: !hasRecords && store.data[declaration.key] == true,
+      onChanged: saving || hasRecords
+          ? null
+          : (value) async {
+              try {
+                await store.set(declaration.key, value == true);
+              } catch (_) {
+                if (mounted) message('Échec de sauvegarde.');
+              }
+            },
+    );
+  }
+
+  bool requiredField(String? title) {
+    if (['/general-info', '/patient/profile'].contains(route)) {
+      return title == 'Nom complet' ||
+          (route == '/general-info' &&
+              ['Date de naissance', 'Sexe'].contains(title));
+    }
+    if (!AuthService.demoMode &&
+        [
+          '/patient-login',
+          '/pro-login',
+          '/patient-signup',
+          '/doctor-access-request',
+          '/verify-account',
+          '/moderator-2fa',
+          '/password-reset',
+          '/new-password',
+        ].contains(route)) {
+      return !optionalFields.contains(title);
+    }
+    return false;
+  }
+
+  Future<void> editHistoryEntry(
+    String key,
+    int index, {
+    bool remove = false,
+  }) async {
+    final old = store.list(key)[index];
+    final signature = jsonEncode(old);
+    Map<String, dynamic>? replacement;
+    if (remove) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Supprimer cet élément ?', 'حذف هذا العنصر؟')),
+          content: Text(
+            tr(
+              'Cet élément sera retiré du dossier courant. Les copies déjà jointes à une question resteront inchangées.',
+              'سيُحذف هذا العنصر من الملف الحالي. لن تتغير النسخ المرفقة سابقاً بالأسئلة.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(tx('Annuler')),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(tr('Supprimer', 'حذف')),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    } else if (key == 'record:Antécédents familiaux' ||
+        key == 'record:Allergies' ||
+        key == 'record:Chirurgies / hospitalisations') {
+      replacement = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => key == 'record:Antécédents familiaux'
+            ? FamilyHistoryDialog(initial: old)
+            : MedicalHistoryDialog(
+                allergy: key == 'record:Allergies',
+                initial: old,
+              ),
+      );
+      if (replacement == null) return;
+    } else {
+      final updated = await showDialog<String>(
+        context: context,
+        builder: (_) =>
+            _HistoryTextDialog(initial: old['text']?.toString() ?? ''),
+      );
+      if (updated == null) return;
+      replacement = {...old, 'text': updated};
+    }
+    if (!mounted) return;
+    setState(() => saving = true);
+    try {
+      await store.editList(key, (rows) {
+        if (index >= rows.length || jsonEncode(rows[index]) != signature) {
+          throw StateError('Le dossier a changé. Actualisez.');
+        }
+        if (remove) {
+          rows.removeAt(index);
+        } else {
+          final updated = {...old, ...replacement!};
+          if (old['serverHistory'] is Map) {
+            updated['serverHistory'] = {
+              ...old['serverHistory'] as Map,
+              'label': PatientDossier.historyLabel(updated),
+              'note': updated['text'] ?? '',
+            };
+          }
+          rows[index] = updated;
+        }
+        return rows;
+      });
+    } catch (_) {
+      if (mounted) {
+        message('Modification impossible. Actualisez le dossier et réessayez.');
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   Future<void> addEntry(String key) async {
     if (key == 'treatments') {
       final plan = CarePlan(store);
@@ -706,49 +912,19 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
       }
       return;
     }
-    final controller = TextEditingController();
     final result = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          tx(
-            key == 'reminders'
-                ? 'Ajouter un rappel local'
-                : key.startsWith('record:')
-                ? key.substring(7)
-                : 'Ajouter un traitement prescrit',
-          ),
+      builder: (_) => _HistoryTextDialog(
+        initial: '',
+        title: tx(
+          key.startsWith('record:')
+              ? key.substring(7)
+              : key == 'reminders'
+              ? 'Ajouter un rappel local'
+              : 'Ajouter un traitement prescrit',
         ),
-        content: TextField(
-          controller: controller,
-          decoration: InputDecoration(
-            hintText: tx(
-              key == 'reminders'
-                  ? 'Libellé et heure (ex. tension 20:00)'
-                  : key.startsWith('record:')
-                  ? 'Informations à ajouter au dossier'
-                  : 'Nom et posologie prescrite',
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tx('Annuler')),
-          ),
-          TextButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                Navigator.pop(ctx, controller.text.trim());
-              }
-            },
-            child: Text(tx('Enregistrer')),
-          ),
-        ],
       ),
     );
-    // Dispose after the dialog animation has released its TextField.
-    Future<void>.delayed(const Duration(seconds: 1), controller.dispose);
     if (result != null) {
       await store.add(key, {
         'text': result,
@@ -1024,6 +1200,11 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         ),
       );
     }
+    if (route == '/consent' &&
+        b.kind == BlockKind.info &&
+        b.title == 'Loi 09-08 et données personnelles') {
+      return privacyInformation();
+    }
     if (route == '/consent' && b.kind == BlockKind.info) {
       return ExpansionTile(
         title: Text(tx(b.title)),
@@ -1100,7 +1281,9 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
           : null;
       return DropdownButtonFormField<String>(
         initialValue: selected,
-        decoration: InputDecoration(labelText: tx('Sexe')),
+        decoration: InputDecoration(
+          labelText: '${tx('Sexe')}${requiredField('Sexe') ? ' *' : ''}',
+        ),
         items: [
           DropdownMenuItem(
             value: 'Masculin',
@@ -1127,14 +1310,18 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
     }
     if (b.kind == BlockKind.field) {
       return Column(
+        key: b.title == 'Précisez le type de diabète'
+            ? otherDiabetesAnchor
+            : null,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             tx(
-              route == '/tracking-settings'
-                  ? (b.title ?? '').split(' · ').last
-                  : b.title ?? '',
-            ),
+                  route == '/tracking-settings'
+                      ? (b.title ?? '').split(' · ').last
+                      : b.title ?? '',
+                ) +
+                (requiredField(b.title) ? ' *' : ''),
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
@@ -1145,6 +1332,15 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
           TextField(
             key: PageStorageKey('field:$route:$index'),
             controller: fields[index],
+            focusNode: b.title == 'Précisez le type de diabète'
+                ? otherDiabetesFocus
+                : null,
+            textInputAction: b.title == 'Recherche'
+                ? TextInputAction.search
+                : null,
+            onSubmitted: b.title == 'Recherche'
+                ? (_) => FocusScope.of(context).unfocus()
+                : null,
             readOnly:
                 !AuthService.demoMode &&
                 route == '/patient/profile' &&
@@ -1162,10 +1358,22 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
                 : null,
             onChanged: (_) => setState(() => authError = null),
             decoration: InputDecoration(
+              prefixIcon: b.title == 'Recherche'
+                  ? const Icon(Icons.search)
+                  : null,
               hintText: b.title == 'Date de naissance'
                   ? 'JJ/MM/AAAA'
                   : tx(b.subtitle),
-              suffixIcon: b.title == 'Date de naissance'
+              suffixIcon: b.title == 'Recherche'
+                  ? (fields[index]!.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: tr('Effacer la recherche', 'مسح البحث'),
+                            icon: const Icon(Icons.clear),
+                            onPressed: () =>
+                                setState(() => fields[index]!.clear()),
+                          ))
+                  : b.title == 'Date de naissance'
                   ? IconButton(
                       tooltip: tr(
                         'Choisir la date de naissance',
@@ -1269,7 +1477,7 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
           child: Text(tx(action.label)),
         );
       }
-      return ElevatedButton(
+      final primaryButton = ElevatedButton(
         onPressed: saving
             ? null
             : () => act(
@@ -1285,6 +1493,29 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
           ),
         ),
       );
+      if (route == '/patient-signup' && action.route == '/verify-account') {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            privacyInformation(),
+            CheckboxListTile(
+              key: const ValueKey('privacy-notice-accepted'),
+              value: privacyAccepted,
+              onChanged: saving
+                  ? null
+                  : (v) => setState(() => privacyAccepted = v == true),
+              title: Text(
+                tr(
+                  'J’ai lu la notice et j’accepte le traitement de mes données pour la gestion de mon compte et de mon dossier de suivi. *',
+                  'قرأت الإشعار وأوافق على معالجة بياناتي لتدبير حسابي وملف متابعتي. *',
+                ),
+              ),
+            ),
+            primaryButton,
+          ],
+        );
+      }
+      return primaryButton;
     }
     if (b.kind == BlockKind.pills && b.title == 'Langue') {
       return MsCard(
@@ -1374,6 +1605,13 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
                       });
                     } else {
                       setState(() => choices[index] = item.title);
+                      if (b.title == 'Diabète · Type de diabète' &&
+                          item.title == 'Autre') {
+                        revealFormField(
+                          otherDiabetesAnchor,
+                          otherDiabetesFocus,
+                        );
+                      }
                     }
                   },
                 ),
@@ -1564,7 +1802,12 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         );
       }
       if (route == '/treatments-setup') {
-        return entries(store.list('treatments'));
+        return Column(
+          children: [
+            absenceCheckbox('treatments'),
+            entries(store.list('treatments')),
+          ],
+        );
       }
       if (route == '/patient/reminders') {
         return Text(
@@ -1633,11 +1876,14 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         );
       }
       var items = b.items;
-      final query = value('Recherche').toLowerCase();
+      final query = value('Recherche');
       if (query.isNotEmpty) {
         items = items
             .where(
-              (i) => '${i.title} ${i.subtitle}'.toLowerCase().contains(query),
+              (i) => matchesSearch(
+                '${tx(i.title)} ${tx(i.subtitle)} ${i.title} ${i.subtitle}',
+                query,
+              ),
             )
             .toList();
       }
@@ -1651,138 +1897,199 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
       }
       return Column(
         children: [
+          if (query.trim().isNotEmpty && items.isEmpty)
+            MsEmptyState(
+              icon: Icons.search_off,
+              title: tr('Aucun résultat', 'لا توجد نتائج'),
+              subtitle: tr(
+                'Essayez un autre mot-clé ou effacez la recherche.',
+                'جرب كلمة أخرى أو امسح البحث.',
+              ),
+            ),
           for (final item in items)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: MsCard(
-                border: true,
-                shadow: route != '/history-allergies',
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  tileColor: Theme.of(context).colorScheme.surface,
-                  leading: item.icon == null
-                      ? null
-                      : Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: AppColors.primarySoft,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Icon(
-                            item.icon,
-                            color: AppColors.textPrimary,
-                            size: 20,
-                          ),
+              child: Column(
+                children: [
+                  if (route == '/history-allergies')
+                    absenceCheckbox('record:${item.title}'),
+                  MsCard(
+                    border: true,
+                    shadow: route != '/history-allergies',
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      tileColor: Theme.of(context).colorScheme.surface,
+                      leading: item.icon == null
+                          ? null
+                          : Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: AppColors.primarySoft,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Icon(
+                                item.icon,
+                                color: AppColors.textPrimary,
+                                size: 20,
+                              ),
+                            ),
+                      title: Text(
+                        tx(item.title),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
                         ),
-                  title: Text(
-                    tx(item.title),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  subtitle: Text(
-                    tx(
-                      route == '/history-allergies'
-                          ? store
-                                .list('record:${item.title}')
-                                .map((e) => e['text'])
-                                .join('\n')
-                          : [
-                              item.value,
-                              item.subtitle,
-                            ].whereType<String>().join('\n'),
-                    ),
-                    style: const TextStyle(fontSize: 12, height: 1.5),
-                  ),
-                  trailing: item.route == null
-                      ? ([
-                              '/diseases',
-                              '/consent',
-                              '/patient/privacy',
-                              '/moderator/assign',
-                            ].contains(route)
-                            ? Icon(
-                                (store.data['selection:$route:${item.title}']
-                                            as bool? ??
-                                        false)
-                                    ? Icons.check_circle
-                                    : Icons.radio_button_unchecked,
-                              )
-                            : item.badge == null
-                            ? null
-                            : ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 96),
-                                child: MsPill(label: item.badge!),
-                              ))
-                      : const Icon(Icons.chevron_right),
-                  onTap: () {
-                    if ([
-                      '/diseases',
-                      '/consent',
-                      '/patient/privacy',
-                      '/moderator/assign',
-                    ].contains(route)) {
-                      final key = 'selection:$route:${item.title}';
-                      store
-                          .set(key, !(store.data[key] as bool? ?? false))
-                          .catchError((_) {
-                            if (mounted) message('Échec de sauvegarde.');
-                          });
-                      return;
-                    }
-                    if (route == '/history-allergies') {
-                      addEntry('record:${item.title}');
-                      return;
-                    }
-                    if (route == '/treatments-setup') {
-                      addEntry('treatments');
-                      return;
-                    }
-                    if (route == '/patient/add-document') {
-                      if (item.title.contains('Scanner')) {
-                        capturePrescription();
-                        return;
-                      }
-                      importFile();
-                      return;
-                    }
-                    if (item.route != null) {
-                      Navigator.of(context).pushNamed(item.route!);
-                      return;
-                    }
-                    showDialog<void>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: Text(
-                          tx(item.title),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        content: Text(
-                          tx(
-                            [
-                              item.value,
-                              item.subtitle,
-                              'Contenu de démonstration.',
-                            ].whereType<String>().join('\n'),
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            child: Text(tx('Fermer')),
-                          ),
-                        ],
                       ),
-                    );
-                  },
-                ),
+                      subtitle: Text(
+                        tx(
+                          route == '/history-allergies'
+                              ? store
+                                    .list('record:${item.title}')
+                                    .map((e) => e['text'])
+                                    .join('\n')
+                              : [
+                                  item.value,
+                                  item.subtitle,
+                                ].whereType<String>().join('\n'),
+                        ),
+                        style: const TextStyle(fontSize: 12, height: 1.5),
+                      ),
+                      trailing: item.route == null
+                          ? ([
+                                  '/diseases',
+                                  '/consent',
+                                  '/patient/privacy',
+                                  '/moderator/assign',
+                                ].contains(route)
+                                ? Icon(
+                                    (store.data['selection:$route:${item.title}']
+                                                as bool? ??
+                                            false)
+                                        ? Icons.check_circle
+                                        : Icons.radio_button_unchecked,
+                                  )
+                                : item.badge == null
+                                ? null
+                                : ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 96,
+                                    ),
+                                    child: MsPill(label: item.badge!),
+                                  ))
+                          : const Icon(Icons.chevron_right),
+                      onTap: () {
+                        if ([
+                          '/diseases',
+                          '/consent',
+                          '/patient/privacy',
+                          '/moderator/assign',
+                        ].contains(route)) {
+                          final key = 'selection:$route:${item.title}';
+                          store
+                              .set(key, !(store.data[key] as bool? ?? false))
+                              .catchError((_) {
+                                if (mounted) message('Échec de sauvegarde.');
+                              });
+                          return;
+                        }
+                        if (route == '/history-allergies') {
+                          addEntry('record:${item.title}');
+                          return;
+                        }
+                        if (route == '/treatments-setup') {
+                          addEntry('treatments');
+                          return;
+                        }
+                        if (route == '/patient/add-document') {
+                          if (item.title.contains('Scanner')) {
+                            capturePrescription();
+                            return;
+                          }
+                          importFile();
+                          return;
+                        }
+                        if (item.route != null) {
+                          Navigator.of(context).pushNamed(item.route!);
+                          return;
+                        }
+                        showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(
+                              tx(item.title),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            content: Text(
+                              tx(
+                                [
+                                  item.value,
+                                  item.subtitle,
+                                  'Contenu de démonstration.',
+                                ].whereType<String>().join('\n'),
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: Text(tx('Fermer')),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (route == '/history-allergies')
+                    for (
+                      var recordIndex = 0;
+                      recordIndex < store.list('record:${item.title}').length;
+                      recordIndex++
+                    )
+                      ListTile(
+                        title: Text(
+                          store
+                                  .list(
+                                    'record:${item.title}',
+                                  )[recordIndex]['text']
+                                  ?.toString() ??
+                              '',
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: tr('Modifier', 'تعديل'),
+                              icon: const Icon(Icons.edit_outlined),
+                              onPressed: saving
+                                  ? null
+                                  : () => editHistoryEntry(
+                                      'record:${item.title}',
+                                      recordIndex,
+                                    ),
+                            ),
+                            IconButton(
+                              tooltip: tr('Supprimer', 'حذف'),
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: saving
+                                  ? null
+                                  : () => editHistoryEntry(
+                                      'record:${item.title}',
+                                      recordIndex,
+                                      remove: true,
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                ],
               ),
             ),
         ],
@@ -1844,6 +2151,51 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
     return measurementLabel(latest);
   }
 
+  Future<void> deleteDocument(Map<String, dynamic> document) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr('Supprimer ce document ?', 'حذف هذه الوثيقة؟')),
+        content: Text(
+          tr(
+            'Le document sera retiré du dossier courant. Les copies déjà jointes à une question ne seront pas modifiées.',
+            'ستُحذف الوثيقة من الملف الحالي. لن تتغير النسخ المرفقة سابقاً بالأسئلة.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tx('Annuler')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr('Supprimer', 'حذف')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => saving = true);
+    try {
+      await store.editList('documents', (rows) {
+        final index = rows.indexWhere(
+          (row) => jsonEncode(row) == jsonEncode(document),
+        );
+        if (index < 0) throw StateError('Document déjà modifié.');
+        rows.removeAt(index);
+        return rows;
+      });
+    } catch (_) {
+      if (mounted) {
+        message(
+          'Impossible de supprimer le document. Actualisez et réessayez.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
   Widget entries(List<Map<String, dynamic>> list) => list.isEmpty
       ? MsEmptyState(
           icon: route == '/patient/documents'
@@ -1871,15 +2223,23 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
               Card(
                 child: ListTile(
                   title: Text(e['text'] as String? ?? ''),
-                  trailing: e['fileBase64'] is String
-                      ? IconButton(
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (e['fileBase64'] is String ||
+                          e['imageBase64'] is String)
+                        IconButton(
                           tooltip: tr('Télécharger', 'تنزيل'),
                           icon: const Icon(Icons.download_outlined),
                           onPressed: () async {
                             try {
                               await FilePicker.saveFile(
-                                fileName: e['text'] as String? ?? 'document',
-                                bytes: base64Decode(e['fileBase64'] as String),
+                                fileName:
+                                    e['text'] as String? ?? 'document.png',
+                                bytes: base64Decode(
+                                  (e['fileBase64'] ?? e['imageBase64'])
+                                      as String,
+                                ),
                               );
                             } catch (_) {
                               if (mounted) {
@@ -1889,10 +2249,15 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
                               }
                             }
                           },
-                        )
-                      : e['imageBase64'] is String
-                      ? const Icon(Icons.image_outlined)
-                      : null,
+                        ),
+                      if (route == '/patient/documents')
+                        IconButton(
+                          tooltip: tr('Supprimer', 'حذف'),
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: saving ? null : () => deleteDocument(e),
+                        ),
+                    ],
+                  ),
                   onTap: e['imageBase64'] is! String
                       ? null
                       : () {
@@ -1941,4 +2306,58 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         );
   @override
   Widget build(BuildContext context) => widget.builder(context, this);
+}
+
+class _HistoryTextDialog extends StatefulWidget {
+  const _HistoryTextDialog({required this.initial, this.title});
+  final String initial;
+  final String? title;
+  @override
+  State<_HistoryTextDialog> createState() => _HistoryTextDialogState();
+}
+
+class _HistoryTextDialogState extends State<_HistoryTextDialog> {
+  late final controller = TextEditingController(text: widget.initial);
+  final form = GlobalKey<FormState>();
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(
+      widget.title ?? tr('Modifier les informations', 'تعديل المعلومات'),
+    ),
+    content: Form(
+      key: form,
+      child: TextFormField(
+        controller: controller,
+        decoration: InputDecoration(
+          labelText: tr('Informations *', 'المعلومات *'),
+        ),
+        minLines: 2,
+        maxLines: 6,
+        maxLength: 4000,
+        validator: (v) => (v ?? '').trim().isEmpty
+            ? tr('Champ obligatoire', 'حقل إلزامي')
+            : null,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tx('Annuler')),
+      ),
+      TextButton(
+        onPressed: () {
+          if (form.currentState!.validate()) {
+            Navigator.pop(context, controller.text.trim());
+          }
+        },
+        child: Text(tr('Enregistrer', 'حفظ')),
+      ),
+    ],
+  );
 }

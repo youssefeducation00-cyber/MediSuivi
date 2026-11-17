@@ -1,3 +1,5 @@
+import 'dossier_declarations.dart';
+
 import 'dart:convert';
 import 'dart:async';
 import 'dart:math';
@@ -57,6 +59,28 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> flush() async {
+    final pending = _pendingWrite;
+    if (pending != null) await pending;
+  }
+
+  Future<void> forgetCurrentAccount() async {
+    await flush();
+    final language = data['language'];
+    try {
+      await _secure.delete(key: _storageKey);
+    } finally {
+      role = null;
+      data = {'language': language};
+      _storageKey = 'medisuivi.secure.v2';
+      try {
+        await AuthService.instance.clear();
+      } finally {
+        notifyListeners();
+      }
+    }
+  }
+
   Future<void> signOut() async {
     role = null;
     moderatorDemoCode = null;
@@ -99,8 +123,12 @@ class AppStore extends ChangeNotifier {
     return supportedDiseases.where(recorded.contains).toList();
   }
 
-  Future<void> savePatientDiseases(Set<String> diseases) {
-    if (diseases.isEmpty ||
+  Future<void> savePatientDiseases(
+    Set<String> diseases, {
+    bool noKnownDiseases = false,
+  }) {
+    if ((diseases.isEmpty && !noKnownDiseases) ||
+        (diseases.isNotEmpty && noKnownDiseases) ||
         diseases.any((d) => !supportedDiseases.contains(d))) {
       throw ArgumentError('Sélectionnez au moins une maladie proposée.');
     }
@@ -108,6 +136,7 @@ class AppStore extends ChangeNotifier {
       if (role != 'patient') throw StateError('Accès refusé');
       return {
         ...data,
+        'noKnownDiseases': noKnownDiseases,
         for (final d in supportedDiseases)
           'selection:/diseases:$d': diseases.contains(d),
       };
@@ -189,6 +218,16 @@ class AppStore extends ChangeNotifier {
     try {
       if (previous != null) await previous;
       var next = change();
+      for (final entry in dossierDeclarations.entries) {
+        if ((next[entry.key] as List? ?? []).isNotEmpty) {
+          next[entry.value.key] = false;
+        }
+      }
+      if (supportedDiseases.any(
+        (d) => next['selection:/diseases:$d'] == true,
+      )) {
+        next['noKnownDiseases'] = false;
+      }
       var savedOnServer = false;
       if (!isDemo && role == 'patient' && data['dossierRevision'] != null) {
         final changes = PatientDossier.changes(data, next);
@@ -231,6 +270,7 @@ class AppStore extends ChangeNotifier {
     () => {
       ...data,
       key: [...list(key), value],
+      if (key == 'record:Allergies') 'noKnownAllergies': false,
     },
   );
 

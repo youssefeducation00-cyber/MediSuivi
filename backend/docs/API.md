@@ -14,7 +14,7 @@ Le fichier `backend/openapi.yaml` est consultable sans serveur.
 
 | Méthode | Route sous `/api/v1/auth/` | Corps / effet |
 |---|---|---|
-| POST | `register/` | email, password, first_name/last_name/phone/language facultatifs ; compte patient inactif, retourne id et challenge_id |
+| POST | `register/` | email, password, privacy_notice_accepted=true et privacy_notice_version obligatoires pour le patient ; first_name/last_name/phone/language facultatifs ; compte patient inactif, retourne id et challenge_id |
 | POST | `professional-register/` | mêmes champs + specialty et professional_number ; activation administrative nécessaire |
 | POST | `verify/` | challenge_id, code à 6 chiffres ; vérifie email |
 | POST | `resend-code/` | email ; renvoie un challenge_id si éligible, invalide les anciens codes |
@@ -234,3 +234,28 @@ retirées. Toute erreur de validation annule la transaction entière.
 Une révision périmée renvoie HTTP 409. Le client récupère la version courante
 avant une nouvelle modification. Les écritures via les endpoints individuels
 du profil, des maladies et des antécédents incrémentent également la révision.
+
+
+### Déclarations d’absence dans le dossier
+
+`PATCH /api/v1/dossier/` conserve les déclarations dans `collections.preferences[0]` :
+`noKnownDiseases` (aucune des maladies proposées), `noKnownAllergies`,
+`noMedicalHistory`, `noFamilyHistory`, `noSurgicalHistory`, `noOtherDiseases`,
+`noCurrentTreatments`. Les valeurs sont des booléens explicites.
+
+Une liste `diseases: []` exige `noKnownDiseases: true` dans les préférences finales du dossier.
+Les déclarations d’absence contradictoires avec les maladies, antécédents ou traitements sont rejetées.
+Pour ajouter une information après une déclaration d’absence, envoyer l’information et la déclaration à `false` dans la même mise à jour atomique.
+Le client Flutter le fait automatiquement et exige une information ou une déclaration d’absence pour chaque rubrique avant de poursuivre l’onboarding.
+
+
+### Notice données personnelles (patient)
+
+À l’inscription patient, `privacy_notice_accepted` doit valoir `true` et `privacy_notice_version` doit correspondre à `09-08-2026-11-17-v2`. Une version périmée ou un accord manquant est refusé (400). L’heure d’acceptation provient du serveur ; `privacy_notice_accepted_at` et la version sont consultables via `/auth/me/` et non modifiables via PATCH. Les comptes existants ne reçoivent aucune acceptation rétroactive. La migration `accounts.0002` ajoute ces deux champs ; elle a été appliquée à la base locale.
+
+Cette acceptation concerne le compte et le dossier de suivi. Les consentements de partage d’une demande et d’assistance IA restent séparés. La notice est informative et ne constitue pas une attestation de conformité ou d’autorisation CNDP. Le contact est Youssef.ISSAM@emines.um6p.ma. La durée prévue est celle de l’utilisation de l’application, puis quatre ans après suppression du compte. L’identité du responsable, l’hébergement et la référence CNDP restent à compléter avant mise en service réelle. La nécessité de cette conservation doit être justifiée ; La fermeture du compte et la purge à échéance sont implémentées ; l’exploitant doit programmer l’exécution régulière de `purge_expired_accounts --execute`.
+
+
+### Gestion du compte et notifications — 17 novembre
+
+Les routes patient `/auth/privacy/`, `/auth/data-export/`, `/auth/change-password/`, `/auth/delete-account/`, `/auth/revoke-sharing/` et `/questions/read-notifications/` sont documentées dans le [bilan actuel](../../docs/AMELIORATIONS_2026_11_17.md) et le schéma OpenAPI. La fermeture révoque les partages et les sessions puis conserve le dossier jusqu’à `purge_after`. Les champs de cycle de vie ne sont pas modifiables depuis `/auth/me/`. L’export ne contient aucun jeton ni brouillon médical privé. Les notifications exposent `is_read`.

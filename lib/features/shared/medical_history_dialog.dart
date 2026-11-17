@@ -1,10 +1,14 @@
+import '../../core/widgets/ms_search_field.dart';
+import '../../core/search_text.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
 import '../../core/allergen_catalog.dart';
 
 class MedicalHistoryDialog extends StatefulWidget {
-  const MedicalHistoryDialog({super.key, required this.allergy});
+  const MedicalHistoryDialog({super.key, required this.allergy, this.initial});
+  final Map<String, dynamic>? initial;
   final bool allergy;
   @override
   State<MedicalHistoryDialog> createState() => _MedicalHistoryDialogState();
@@ -17,14 +21,58 @@ class _MedicalHistoryDialogState extends State<MedicalHistoryDialog> {
   String? allergen;
   String confirmation = 'Non précisée';
   String query = '';
+  final allergenField = GlobalKey<FormFieldState<String>>();
+  final specificAnchor = GlobalKey();
+  final specificFocus = FocusNode();
+  bool get needsSpecific => allergen?.contains('(à préciser)') == true;
+  void chooseAllergen(String? value, {String? customName}) {
+    final changed = value != allergen;
+    setState(() {
+      allergen = value;
+      if (changed && needsSpecific) c('specific_allergen').clear();
+      if (customName != null) {
+        c('specific_allergen').text = customName;
+        query = '';
+      }
+    });
+    allergenField.currentState?.didChange(value);
+    if (needsSpecific) {
+      revealFormField(specificAnchor, specificFocus);
+    } else {
+      FocusScope.of(context).unfocus();
+    }
+  }
+
   String t(String fr, String ar) => tr(fr, ar);
   TextEditingController c(String key) =>
       values.putIfAbsent(key, TextEditingController.new);
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    if (initial == null) return;
+    type = initial['kind'] == 'hospitalization'
+        ? 'Hospitalisation'
+        : 'Chirurgie';
+    allergen = initial['allergen'] as String?;
+    confirmation = initial['confirmation'] as String? ?? confirmation;
+    if (allergen != null && !allergenCatalog.containsKey(allergen)) {
+      c('specific_allergen').text = allergen!;
+      allergen = 'Autre allergène (à préciser)';
+    }
+    for (final entry in initial.entries) {
+      if (entry.value is String && labels.containsKey(entry.key)) {
+        c(entry.key).text = entry.value as String;
+      }
+    }
+  }
+
   @override
   void dispose() {
     for (final controller in values.values) {
       controller.dispose();
     }
+    specificFocus.dispose();
     super.dispose();
   }
 
@@ -56,6 +104,7 @@ class _MedicalHistoryDialogState extends State<MedicalHistoryDialog> {
       child: TextFormField(
         key: ValueKey(key),
         controller: c(key),
+        focusNode: key == 'specific_allergen' ? specificFocus : null,
         minLines: multiline ? 2 : 1,
         maxLines: multiline ? 4 : 1,
         decoration: InputDecoration(
@@ -151,6 +200,7 @@ class _MedicalHistoryDialogState extends State<MedicalHistoryDialog> {
   void save() {
     if (!form.currentState!.validate()) return;
     final record = <String, dynamic>{
+      ...?widget.initial,
       'kind': widget.allergy
           ? 'allergy'
           : type == 'Chirurgie'
@@ -159,15 +209,20 @@ class _MedicalHistoryDialogState extends State<MedicalHistoryDialog> {
       if (widget.allergy) 'allergen': allergen,
       if (widget.allergy) 'confirmation': confirmation,
       for (final entry in values.entries)
-        if (entry.key != 'search') entry.key: entry.value.text.trim(),
+        if (entry.key != 'search' &&
+            (entry.key != 'specific_allergen' || needsSpecific))
+          entry.key: entry.value.text.trim(),
       'date': DateTime.now().toIso8601String(),
     };
+    if (widget.allergy && !needsSpecific) record.remove('specific_allergen');
     record['text'] = [
       widget.allergy
           ? t(allergen!, allergenCatalog[allergen]!)
           : t(type, type == 'Chirurgie' ? 'جراحة' : 'استشفاء'),
       for (final entry in values.entries)
-        if (entry.key != 'search' && entry.value.text.trim().isNotEmpty)
+        if (entry.key != 'search' &&
+            (entry.key != 'specific_allergen' || needsSpecific) &&
+            entry.value.text.trim().isNotEmpty)
           '${labels[entry.key] ?? entry.key} : ${entry.value.text.trim()}',
       if (widget.allergy) t(confirmation, confirmations[confirmation]!),
     ].join('\n');
@@ -199,16 +254,19 @@ class _MedicalHistoryDialogState extends State<MedicalHistoryDialog> {
   Widget build(BuildContext context) {
     final matches = Map<String, String>.fromEntries(
       allergenCatalog.entries.where(
-        (e) =>
-            e.key == allergen ||
-            normalizeAllergen('${e.key} ${e.value}')
-                .contains(normalizeAllergen(query)),
+        (e) => matchesSearch('${e.key} ${e.value}', query),
       ),
     );
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      titlePadding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      actionsPadding: const EdgeInsets.all(8),
       title: Text(
         widget.allergy
-            ? t('Ajouter une allergie', 'إضافة حساسية')
+            ? widget.initial == null
+                  ? t('Ajouter une allergie', 'إضافة حساسية')
+                  : t('Modifier une allergie', 'تعديل الحساسية')
             : t('Chirurgie / hospitalisation', 'جراحة / استشفاء'),
       ),
       content: SizedBox(
@@ -229,56 +287,97 @@ class _MedicalHistoryDialogState extends State<MedicalHistoryDialog> {
                 if (widget.allergy) ...[
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
-                    child: TextField(
+                    child: MsSearchField(
                       key: const ValueKey('allergy-search'),
-                      controller: c('search'),
+                      value: query,
+                      label: t('Rechercher une allergie', 'البحث عن حساسية'),
                       onChanged: (value) => setState(() => query = value),
-                      decoration: InputDecoration(
-                        labelText: t(
-                          'Rechercher une allergie',
-                          'البحث عن حساسية',
-                        ),
-                        suffixIcon: IconButton(
-                          tooltip: t('Rechercher', 'بحث'),
-                          icon: const Icon(Icons.search),
-                          onPressed: () {
-                            FocusScope.of(context).unfocus();
-                            setState(() => query = c('search').text);
-                          },
-                        ),
-                      ),
                     ),
                   ),
-                  dropdown(
-                    t('Allergène *', 'مسبب الحساسية *'),
-                    matches,
-                    allergen,
-                    (value) => setState(() => allergen = value),
-                    required: true,
-                    identity: 'allergen:$query',
+                  TextButton.icon(
+                    key: const ValueKey('other-allergen'),
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => chooseAllergen(
+                      'Autre allergène (à préciser)',
+                      customName: query.trim().isNotEmpty ? query.trim() : null,
+                    ),
+                    label: Text(t('Autre allergène', 'مسبب حساسية آخر')),
                   ),
+                  if (needsSpecific)
+                    Container(
+                      key: specificAnchor,
+                      child: field(
+                        'specific_allergen',
+                        'Nom exact du produit / médicament',
+                        'الاسم الدقيق للمنتج / الدواء',
+                        required: true,
+                      ),
+                    ),
+                  FormField<String>(
+                    key: allergenField,
+                    initialValue: allergen,
+                    validator: (_) => allergen == null
+                        ? t(
+                            'Choisissez une allergie ou précisez « Autre ».',
+                            'اختر حساسية أو حدد مسبباً آخر.',
+                          )
+                        : null,
+                    builder: (state) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(t('Allergène *', 'مسبب الحساسية *')),
+                        if (allergen != null)
+                          ListTile(
+                            title: Text(
+                              '${t('Sélection', 'الاختيار')} : ${t(allergen!, allergenCatalog[allergen] ?? allergen!)}',
+                            ),
+                            trailing: IconButton(
+                              tooltip: t(
+                                'Effacer la sélection',
+                                'مسح الاختيار',
+                              ),
+                              icon: const Icon(Icons.close),
+                              onPressed: () => chooseAllergen(null),
+                            ),
+                          ),
+                        if (state.hasError)
+                          Text(
+                            state.errorText!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Text('${matches.length} ${t('résultat(s)', 'نتيجة')}'),
                   if (matches.isEmpty)
                     Text(
                       t(
-                        'Aucun résultat. Choisissez « Autre » pour le préciser.',
-                        'لا نتائج. اختر «آخر» لتحديده.',
+                        'Aucun résultat. Utilisez « Autre allergène » pour saisir votre allergie.',
+                        'لا توجد نتائج. استخدم «مسبب حساسية آخر» لكتابة حساسيتك.',
                       ),
-                    ),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      query = '';
-                      c('search').clear();
-                      allergen = 'Autre allergène (à préciser)';
-                    }),
-                    child: Text(t('Autre allergène', 'مسبب حساسية آخر')),
-                  ),
-                  if (allergen == 'Autre allergène (à préciser)' ||
-                      allergen == 'Médicament (à préciser)')
-                    field(
-                      'specific_allergen',
-                      'Nom exact du produit / médicament',
-                      'الاسم الدقيق للمنتج / الدواء',
-                      required: true,
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 180),
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final entry in matches.entries)
+                            ListTile(
+                              key: ValueKey('allergen-option:${entry.key}'),
+                              title: Text(t(entry.key, entry.value)),
+                              selected: allergen == entry.key,
+                              leading: Icon(
+                                allergen == entry.key
+                                    ? Icons.check_circle
+                                    : Icons.radio_button_unchecked,
+                              ),
+                              onTap: () => chooseAllergen(entry.key),
+                            ),
+                        ],
+                      ),
                     ),
                   field(
                     'reaction',

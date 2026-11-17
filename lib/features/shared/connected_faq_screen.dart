@@ -169,10 +169,22 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
         decoration: InputDecoration(
           labelText: tr('Mots-clés ou synonymes', 'كلمات مفتاحية أو مرادفات'),
           prefixIcon: const Icon(Icons.search),
+          suffixIcon: search.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: tr('Effacer la recherche', 'مسح البحث'),
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    search.clear();
+                    load();
+                  },
+                ),
         ),
         onSubmitted: (_) => load(),
         onChanged: (_) {
           debounce?.cancel();
+          generation++;
+          setState(() => loading = true);
           debounce = Timer(const Duration(milliseconds: 350), load);
         },
       ),

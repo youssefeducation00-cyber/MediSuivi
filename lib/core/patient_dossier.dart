@@ -1,3 +1,5 @@
+import 'dossier_declarations.dart';
+
 import 'dart:convert';
 
 import 'auth_service.dart';
@@ -15,7 +17,13 @@ class PatientDossier {
     'preferences',
   ];
   static bool preferenceKey(String key) =>
-      const ['language', 'historyContext'].contains(key) ||
+      (const [
+            'language',
+            'historyContext',
+            'noKnownDiseases',
+            'additionalHistoryMigrated',
+          ].contains(key) ||
+          dossierDeclarations.values.any((d) => d.key == key)) ||
       key.startsWith('selection:/consent:') ||
       key.startsWith('selection:/tracking-settings:') ||
       key.startsWith('form:/patient/') ||
@@ -55,6 +63,8 @@ class PatientDossier {
     'record:Antécédents familiaux',
     'record:Allergies',
     'record:Chirurgies / hospitalisations',
+    'record:Antécédents médicaux',
+    'record:Autres maladies',
   ];
 
   static Map<String, dynamic> profile(Map data) {
@@ -87,6 +97,18 @@ class PatientDossier {
     return text;
   }
 
+  static String historyLabel(Map record) {
+    final label =
+        (record['allergen'] ??
+                record['name'] ??
+                record['disease'] ??
+                record['text'] ??
+                'Antécédent')
+            .toString();
+    // Keep the full note while respecting the API's 200-character summary.
+    return String.fromCharCodes(label.runes.take(200));
+  }
+
   static List<Map<String, dynamic>> history(Map data) => [
     for (final key in historyKeys)
       for (final record in data[key] as List? ?? [])
@@ -95,16 +117,12 @@ class PatientDossier {
             'id': record['serverHistoryId'],
           'kind': key == historyKeys[1]
               ? 'allergy'
-              : record['kind'] == 'surgery'
+              : key == 'record:Autres maladies'
+              ? 'other'
+              : key == 'record:Chirurgies / hospitalisations'
               ? 'surgery'
               : 'history',
-          'label':
-              (record['allergen'] ??
-                      record['name'] ??
-                      record['disease'] ??
-                      record['text'] ??
-                      'Antécédent')
-                  .toString(),
+          'label': historyLabel(record as Map),
           'note': record['text'] ?? '',
           if (record['serverHistory'] is Map)
             ...Map<String, dynamic>.from(record['serverHistory'] as Map),
@@ -185,7 +203,11 @@ class PatientDossier {
           ? details['collection'] as String
           : row['kind'] == 'allergy'
           ? historyKeys[1]
-          : historyKeys[2];
+          : row['kind'] == 'surgery'
+          ? historyKeys[2]
+          : row['kind'] == 'other'
+          ? 'record:Autres maladies'
+          : 'record:Antécédents médicaux';
       (result[key] as List).add({
         if (details['record'] is Map)
           ...Map<String, dynamic>.from(details['record'] as Map)
@@ -220,6 +242,65 @@ class PatientDossier {
                 (collection(local, key).first as Map).isNotEmpty))
           key: collection(local, key),
     };
+    // Recover the two history sections omitted by earlier connected clients.
+    // This per-account marker prevents resurrecting a later deliberate deletion.
+    final preferences = (collections['preferences'] as List? ?? []);
+    final serverPreferences = preferences.isNotEmpty
+        ? Map<String, dynamic>.from(preferences.first as Map)
+        : <String, dynamic>{};
+    if (local['dossierRevision'] is int &&
+        serverPreferences['additionalHistoryMigrated'] != true) {
+      final existingHistory = (remote['history'] as List? ?? [])
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .toList();
+      final recovered = <Map<String, dynamic>>[];
+      final recoveredKeys = <String>{};
+      for (final key in [
+        'record:Antécédents médicaux',
+        'record:Autres maladies',
+      ]) {
+        for (final record in local[key] as List? ?? []) {
+          if (record['serverHistoryId'] != null ||
+              existingHistory.any(
+                (row) =>
+                    (row['details'] as Map? ?? {})['collection'] == key &&
+                    row['note'] == record['text'],
+              )) {
+            continue;
+          }
+          final converted = history({
+            key: [record],
+          }).single;
+          converted.remove('id');
+          recovered.add(converted);
+          recoveredKeys.add(key);
+        }
+      }
+      if (recovered.isNotEmpty) {
+        remote = await AuthService.instance.dossier(
+          changes: {
+            'revision': remote['revision'],
+            'history': [...existingHistory, ...recovered],
+            'collections': {
+              'preferences': [
+                {
+                  for (final entry in local.entries)
+                    if (preferenceKey(entry.key)) entry.key: entry.value,
+                  ...serverPreferences,
+                  'additionalHistoryMigrated': true,
+                  if (recoveredKeys.contains('record:Antécédents médicaux'))
+                    'noMedicalHistory': false,
+                  if (recoveredKeys.contains('record:Autres maladies'))
+                    'noOtherDiseases': false,
+                },
+              ],
+            },
+          },
+        );
+        imports.remove('preferences');
+      }
+    }
+
     // Merge legacy account data once, preserving populated server fields.
     final hasLocal =
         (local['patientProfile'] as Map? ?? {}).isNotEmpty ||

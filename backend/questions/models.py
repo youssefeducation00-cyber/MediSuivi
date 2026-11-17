@@ -70,3 +70,12 @@ class WorkflowEvent(models.Model):
 
     class Meta:
         ordering = ['created_at', 'pk']
+
+
+class NotificationReceipt(models.Model):
+    patient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    event = models.ForeignKey(WorkflowEvent, on_delete=models.CASCADE)
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['patient', 'event'], name='unique_patient_notification_receipt')]

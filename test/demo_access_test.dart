@@ -38,6 +38,12 @@ void demoTests() {
       await tester.enterText(find.byType(TextField).first, 'demo@exemple.test');
       final secret = find.byType(TextField).last;
       await tester.enterText(secret, 'mot-de-passe-fictif');
+      if (scenario.$1 == '/patient-signup') {
+        final agreement = find.byKey(const ValueKey('privacy-notice-accepted'));
+        await tester.ensureVisible(agreement);
+        await tester.tap(agreement);
+        await tester.pumpAndSettle();
+      }
       final button = find.text(scenario.$2).first;
       await tester.ensureVisible(button);
       await tester.tap(button);

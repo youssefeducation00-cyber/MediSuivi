@@ -55,7 +55,7 @@ class BackendTests(APITestCase):
 
     def test_signup_cannot_choose_role_and_password_hashed(self):
         self.client.force_authenticate(None)
-        response = self.post('auth/register/', {'email': 'new@example.test', 'password': 'Strong-new-password-943', 'role': 'moderator'})
+        response = self.post('auth/register/', {'privacy_notice_accepted': True, 'privacy_notice_version': '09-08-2026-11-17-v2', 'email': 'new@example.test', 'password': 'Strong-new-password-943', 'role': 'moderator'})
         self.assertEqual(response.status_code, 201, response.data)
         user = User.objects.get(email='new@example.test')
         self.assertEqual(user.role, 'patient')
@@ -70,11 +70,11 @@ class BackendTests(APITestCase):
 
     def test_duplicate_email_case_insensitive(self):
         self.client.force_authenticate(None)
-        self.assertEqual(self.post('auth/register/', {'email': 'PATIENT@example.test', 'password': 'Strong-new-password-943'}).status_code, 400)
+        self.assertEqual(self.post('auth/register/', {'privacy_notice_accepted': True, 'privacy_notice_version': '09-08-2026-11-17-v2', 'email': 'PATIENT@example.test', 'password': 'Strong-new-password-943'}).status_code, 400)
 
     def test_weak_password_rejected(self):
         self.client.force_authenticate(None)
-        self.assertEqual(self.post('auth/register/', {'email': 'weak@example.test', 'password': '123'}).status_code, 400)
+        self.assertEqual(self.post('auth/register/', {'privacy_notice_accepted': True, 'privacy_notice_version': '09-08-2026-11-17-v2', 'email': 'weak@example.test', 'password': '123'}).status_code, 400)
 
     def test_moderator_login_second_factor_and_refresh(self):
         self.client.force_authenticate(None)
@@ -386,7 +386,7 @@ class BackendTests(APITestCase):
         from smtplib import SMTPException
         self.client.force_authenticate(None)
         with patch('accounts.services.send_mail', side_effect=SMTPException('Sensitive SMTP details')):
-            response = self.post('auth/register/', {'email': 'smtp@example.test', 'password': 'Strong-password-823'})
+            response = self.post('auth/register/', {'privacy_notice_accepted': True, 'privacy_notice_version': '09-08-2026-11-17-v2', 'email': 'smtp@example.test', 'password': 'Strong-password-823'})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn('Sensitive', str(response.data))
         self.assertFalse(User.objects.filter(email='smtp@example.test').exists())

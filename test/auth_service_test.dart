@@ -74,6 +74,66 @@ void main() {
     await store.signOut();
   });
 
+  for (final status in [200, 400, 401, 403, 404, 429, 500, 502, 503]) {
+    test(
+      'HTML response preserves HTTP status $status and never exposes server body',
+      () async {
+        final auth = AuthService(
+          client: MockClient((request) async {
+            expect(request.headers['Accept'], 'application/json');
+            return http.Response(
+              '<html>private-server-trace</html>',
+              status,
+              headers: {'content-type': 'text/html'},
+            );
+          }),
+        );
+        await expectLater(
+          auth.request('register', body: {}),
+          throwsA(
+            isA<AuthFailure>()
+                .having((e) => e.status, 'HTTP status', status)
+                .having(
+                  (e) => e.fr.contains('private-server-trace'),
+                  'No internal trace',
+                  false,
+                )
+                .having(
+                  (e) => status < 500 || e.fr.contains('Erreur du serveur'),
+                  'Server failure is explicit',
+                  true,
+                ),
+          ),
+        );
+      },
+    );
+  }
+
+  test(
+    'An HTML 401 still refreshes authentication once and retries the API',
+    () async {
+      var expired = false;
+      var rotations = 0;
+      final auth = service((request) {
+        if (request.url.path.endsWith('/login/')) {
+          return reply({'access': 'old', 'refresh': 'r1'});
+        }
+        if (request.url.path.endsWith('/refresh/')) {
+          rotations++;
+          return reply({'access': 'new', 'refresh': 'r2'});
+        }
+        if (expired && request.headers['Authorization'] == 'Bearer old') {
+          return http.Response('<html>expired</html>', 401);
+        }
+        return reply(profile());
+      });
+      await auth.login('user@example.test', 'password', professional: false);
+      expired = true;
+      expect((await auth.api('auth/me'))['email'], 'user@example.test');
+      expect(rotations, 1);
+    },
+  );
+
   test('Codes français et arabes : six chiffres, aucun essai serveur pour un format invalide', () {
     expect(AuthService.verificationCode('١٢٣٤٥٦'), '123456');
     expect(AuthService.verificationCode('۱۲۳۴۵۶'), '123456');
@@ -349,6 +409,11 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'new@example.test');
     await tester.enterText(find.byType(TextField).at(1), 'Password123!');
     await tester.enterText(find.byType(TextField).at(2), 'Different123!');
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('privacy-notice-accepted')),
+    );
+    await tester.tap(find.byKey(const ValueKey('privacy-notice-accepted')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Continuer'));
     await tester.tap(find.text('Continuer'));
     await tester.pumpAndSettle();
@@ -375,6 +440,11 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'used@example.test');
     await tester.enterText(find.byType(TextField).at(1), 'Password123!');
     await tester.enterText(find.byType(TextField).at(2), 'Password123!');
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('privacy-notice-accepted')),
+    );
+    await tester.tap(find.byKey(const ValueKey('privacy-notice-accepted')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Continuer'));
     await tester.tap(find.text('Continuer'));
     await tester.pumpAndSettle();
@@ -406,6 +476,11 @@ void main() {
       await tester.enterText(find.byType(TextField).at(0), 'new@example.test');
       await tester.enterText(find.byType(TextField).at(1), 'Password123!');
       await tester.enterText(find.byType(TextField).at(2), 'Password123!');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('privacy-notice-accepted')),
+      );
+      await tester.tap(find.byKey(const ValueKey('privacy-notice-accepted')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Continuer'));
       await tester.tap(find.text('Continuer'));
       await tester.pumpAndSettle();

@@ -1,7 +1,12 @@
 from django.urls import path
-from . import views
+from . import views, privacy_views
 
 urlpatterns = [
+    path('revoke-sharing/', privacy_views.RevokeSharingView.as_view()),
+    path('privacy/', privacy_views.PrivacyView.as_view()),
+    path('data-export/', privacy_views.DataExportView.as_view()),
+    path('delete-account/', privacy_views.DeleteAccountView.as_view()),
+    path('change-password/', privacy_views.ChangePasswordView.as_view()),
     path('register/', views.RegisterView.as_view()),
     path('professional-register/', views.ProfessionalRegisterView.as_view()),
     path('verify/', views.VerifyView.as_view()),

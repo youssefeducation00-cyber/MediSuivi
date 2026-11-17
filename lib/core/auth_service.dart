@@ -109,6 +109,7 @@ class AuthService {
     try {
       final headers = {
         'Content-Type': 'application/json',
+        'Accept': 'application/json',
         if (access != null) 'Authorization': 'Bearer $access',
       };
       final uri = root
@@ -127,9 +128,27 @@ class AuthService {
             ? <String, dynamic>{}
             : jsonDecode(utf8.decode(response.bodyBytes));
       } on FormatException {
-        throw const AuthFailure(
-          'Réponse du serveur illisible.',
-          'تعذر قراءة رد الخادم.',
+        final status = response.statusCode;
+        throw AuthFailure(
+          status >= 500
+              ? 'Erreur du serveur ($status). Réessayez dans quelques instants.'
+              : status == 401
+              ? 'Votre session a expiré. Reconnectez-vous.'
+              : status == 403
+              ? 'Accès refusé par le serveur.'
+              : status == 404
+              ? 'Service introuvable. Vérifiez l’adresse API.'
+              : status == 429
+              ? 'Trop de tentatives. Patientez avant de réessayer.'
+              : 'Réponse inattendue du serveur. Vérifiez l’adresse API puis réessayez.',
+          status >= 500
+              ? 'خطأ في الخادم ($status). حاول مجدداً بعد قليل.'
+              : status == 401
+              ? 'انتهت الجلسة. أعد تسجيل الدخول.'
+              : status == 429
+              ? 'محاولات كثيرة. انتظر ثم أعد المحاولة.'
+              : 'تعذر إتمام الطلب. تحقق من عنوان الخادم ثم أعد المحاولة.',
+          status,
         );
       }
       if (response.statusCode >= 400) {

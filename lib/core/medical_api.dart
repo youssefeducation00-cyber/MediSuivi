@@ -38,6 +38,7 @@ class MedicalApi {
     required List<int> measurements,
     required List<int> documents,
     bool aiConsent = false,
+    bool sharePatientContext = false,
   }) {
     final revision = AppStore.instance.data['dossierRevision'];
     if (revision is! int) {
@@ -58,6 +59,7 @@ class MedicalApi {
         'measurement_indices': measurements,
         'document_indices': documents,
         'ai_assistance_consent': aiConsent,
+        'share_patient_context': sharePatientContext,
       },
     );
   }

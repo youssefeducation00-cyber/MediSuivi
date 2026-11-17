@@ -19,6 +19,7 @@ void main() {
   late List<http.Request> requests;
   var denied = false;
   var failSave = false;
+  var notificationRead = false;
   http.Response json(dynamic data, [int status = 200]) => http.Response(
     jsonEncode(data),
     status,
@@ -66,6 +67,7 @@ void main() {
     requests = [];
     denied = false;
     failSave = false;
+    notificationRead = false;
     AuthService.instance = AuthService(
       baseUrl: 'http://localhost:8000/api/v1/',
       client: MockClient((request) async {
@@ -82,6 +84,25 @@ void main() {
               },
             ]),
           );
+        }
+        if (path == '/api/v1/questions/notifications/') {
+          return json(
+            page([
+              {
+                'id': 45,
+                'question_id': 'question-1',
+                'status': 'assigned',
+                'is_read': notificationRead,
+                'created_at': '2026-11-17T10:00:00Z',
+                'detail': '',
+              },
+            ]),
+          );
+        }
+        if (path == '/api/v1/questions/read-notifications/') {
+          expect(jsonDecode(request.body)['ids'], [45]);
+          notificationRead = true;
+          return json({'read': 1});
         }
         if (path == '/api/v1/questions/') return json(page([question]));
         if (path == '/api/v1/questions/question-1/') {
@@ -156,6 +177,23 @@ void main() {
     AuthService.instance.user = null;
     store.role = null;
   });
+
+  testWidgets(
+    'Notifications can be marked read and remain read after refresh',
+    (tester) async {
+      await tester.pumpWidget(
+        const MediSuiviApp(initialRoute: '/patient/notifications'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('1 non lues'), findsOneWidget);
+      await tester.ensureVisible(find.text('Tout marquer comme lu'));
+      await tester.tap(find.text('Tout marquer comme lu'));
+      await tester.pumpAndSettle();
+      expect(notificationRead, true);
+      expect(find.text('0 non lues'), findsOneWidget);
+      expect(find.text('Tout marquer comme lu'), findsNothing);
+    },
+  );
 
   test('Submission contains only explicit selection references and a stable retry identifier', () async {
     final id = MedicalApi.requestId();
@@ -316,6 +354,7 @@ void main() {
         'Réponse',
       );
       failSave = false;
+      notificationRead = false;
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();

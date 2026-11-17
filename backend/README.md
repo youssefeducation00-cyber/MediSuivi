@@ -1,5 +1,7 @@
 # Backend MediSuivi
 
+Mise ? jour du 17 novembre 2026 : [bilan actuel](../docs/AMELIORATIONS_2026_11_17.md) ? gestion du compte et de ses donn?es, purge ? ?ch?ance et notifications lues/non lues. Recette PostgreSQL : 94 tests r?ussis, avec les parcours HTTP Flutter. Les comptes rendus plus anciens ci-dessous restent historiques.
+
 Backend Python 3.13, Django 5.2 LTS, Django REST Framework, PostgreSQL, API REST
 et JWT. Flutter utilise l'authentification, le dossier patient et le circuit réel
 de questions/modération/validation médicale/FAQ. Les collections du dossier sont

@@ -1,6 +1,12 @@
 /// Arabic interface copy. User-authored and validated medical content is never
 /// machine-translated by this catalogue.
 const arabicCatalog = <String, String>{
+  'Loi 09-08 et données personnelles': 'القانون 09-08 والبيانات الشخصية',
+  'En connaître plus': 'معرفة المزيد',
+
+  'Votre dossier, vos mesures, traitements, rappels et documents sont enregistrés dans votre compte. Seuls les éléments choisis sont joints à une demande. L’accès à la caméra est demandé au moment de prendre une photo.': 'يتم حفظ ملفك وقياساتك وعلاجاتك وتذكيراتك ووثائقك في حسابك. لا تُرفق بالطلب إلا العناصر التي تختارها. يُطلب إذن الكاميرا عند التقاط صورة.',
+  'Option facultative et indépendante. Lorsqu’un service IA est configuré, seule une traduction du texte anonymisé choisi par le médecin peut être proposée, avec un consentement distinct. Le médecin valide la version exacte avant toute réponse.': 'خيار مستقل واختياري. عند تهيئة خدمة ذكاء اصطناعي يمكن اقتراح ترجمة فقط للنص المجهول الهوية الذي يختاره الطبيب وبموافقة منفصلة. يصادق الطبيب على النسخة الدقيقة قبل أي إجابة.',
+
   'Informations enregistrées dans votre compte.': 'معلومات محفوظة في حسابك.',
   'Le profil, les maladies et les antécédents sont enregistrés dans votre compte. Les mesures, traitements, rappels et photos restent sur cet appareil. L’accès à la caméra est demandé au moment de prendre une photo.': 'يتم حفظ الملف الشخصي والأمراض والسوابق الطبية في حسابك. تبقى القياسات والعلاجات والتذكيرات والصور على هذا الجهاز. يُطلب الوصول إلى الكاميرا عند التقاط صورة.',
   'Mon suivi médical': 'متابعتي الطبية',
