@@ -144,6 +144,87 @@ void main() {
     );
   });
 
+  test('A delayed 401 reuses the token rotated by another request', () async {
+    final delayed = Completer<http.Response>();
+    final started = Completer<void>();
+    var rotations = 0;
+    final auth = service((request) {
+      if (request.url.path.endsWith('/login/')) {
+        return reply({'access': 'old', 'refresh': 'r1'});
+      }
+      if (request.url.path.endsWith('/refresh/')) {
+        rotations++;
+        return reply({'access': 'new', 'refresh': 'r2'});
+      }
+      if (request.url.path.endsWith('/questions/') &&
+          request.headers['Authorization'] == 'Bearer old') {
+        if (request.url.queryParameters['slow'] == 'true') {
+          started.complete();
+          return delayed.future;
+        }
+        return reply({}, 401);
+      }
+      return reply(profile());
+    });
+    await auth.login('user@example.test', 'password', professional: false);
+    final slow = auth.api('questions', query: {'slow': 'true'});
+    await started.future;
+    await auth.api('questions');
+    delayed.complete(reply({}, 401));
+    expect(await slow, profile());
+    expect(rotations, 1);
+  });
+
+  test(
+    'A list started during login keeps the previous account isolated',
+    () async {
+      final secondLogin = Completer<http.Response>();
+      final firstPage = Completer<http.Response>();
+      final pageStarted = Completer<void>();
+      final pages = <String?>[];
+      final auth = service((request) {
+        if (request.url.path.endsWith('/login/')) {
+          return request.body.contains('second@example.test')
+              ? secondLogin.future
+              : reply({'access': 'first', 'refresh': 'r1'});
+        }
+        if (request.url.path.endsWith('/questions/')) {
+          pages.add(request.headers['Authorization']);
+          pageStarted.complete();
+          return firstPage.future;
+        }
+        return reply(
+          profile(
+            'patient',
+            request.headers['Authorization'] == 'Bearer second' ? 2 : 1,
+          ),
+        );
+      });
+      await auth.login('user@example.test', 'password', professional: false);
+      final login = auth.login(
+        'second@example.test',
+        'password',
+        professional: false,
+      );
+      final list = auth.apiList('questions');
+      final rejected = expectLater(list, throwsA(isA<AuthFailure>()));
+      await pageStarted.future;
+      secondLogin.complete(reply({'access': 'second', 'refresh': 'r2'}));
+      expect(await login, isTrue);
+      firstPage.complete(
+        reply({
+          'results': [
+            {'id': 1},
+          ],
+          'next': 'page-2',
+        }),
+      );
+      await rejected;
+      expect(pages, ['Bearer first']);
+      expect(auth.user?['id'], 2);
+    },
+  );
+
   test('Inscription et code utilisent les contrats Django sans stocker de mot de passe', () async {
     final calls = <http.Request>[];
     final auth = service((request) {

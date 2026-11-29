@@ -125,7 +125,15 @@ class _TrackingScreenState extends State<TrackingScreen> {
           c.clear();
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(tr('Mesure enregistrée.', 'تم حفظ القياس.'))),
+          SnackBar(
+            content: Text(tr('Mesure enregistrée.', 'تم حفظ القياس.')),
+            action: SnackBarAction(
+              label: tr('Planifier un rappel', 'جدولة تذكير'),
+              onPressed: () {
+                Navigator.of(context).pushNamed('/patient/reminders');
+              },
+            ),
+          ),
         );
       }
     } catch (e) {
@@ -251,6 +259,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
     final formOnly = widget.route == '/patient/add-measure';
     final historyOnly = widget.route == '/patient/history';
     final combined = widget.route == '/patient/tracking';
+    final overview = !formOnly && !historyOnly && !combined;
     return MsPage(
       route: widget.route,
       title: formOnly
@@ -275,7 +284,7 @@ class _TrackingScreenState extends State<TrackingScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        if (!formOnly && !historyOnly && !combined) ...[
+        if (overview) ...[
           MsCard(
             radius: 22,
             border: true,
@@ -361,6 +370,13 @@ class _TrackingScreenState extends State<TrackingScreen> {
             ],
           ),
         ],
+        if (overview && disease == 'Diabète')
+          OutlinedButton.icon(
+            onPressed: () =>
+                Navigator.of(context).pushNamed('/patient/add-document'),
+            icon: const Icon(Icons.document_scanner_outlined),
+            label: Text(tr('Ajouter un bilan médical', 'إضافة تقرير طبي')),
+          ),
         if (formOnly || combined) ...[
           DropdownButtonFormField<String>(
             isExpanded: true,

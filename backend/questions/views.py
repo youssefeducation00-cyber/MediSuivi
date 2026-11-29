@@ -13,6 +13,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from accounts.permissions import IsPatient, IsModerator, IsSpecialist
 from medical.serializers import MeasurementSerializer, DocumentSerializer
 from .models import Question, WorkflowEvent, NotificationReceipt
+from .serializers import PrivateMessageInput, PrivateMessageSerializer, PrivateMessagePage
 from .serializers import (QuestionSerializer, CreateQuestionSerializer, ModerateSerializer, ClarifySerializer,
                           DraftSerializer, ValidateAnswerSerializer, EmptySerializer, ContextSerializer, AnswerSerializer, FAQSourceSerializer, AITranslationSerializer, SuspensionSerializer, ReadNotificationsSerializer)
 from . import services
@@ -33,6 +34,39 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
     serializer_class = QuestionSerializer
     queryset = Question.objects.all()
     search_fields = ['text']
+
+    @extend_schema(methods=['GET'], responses=PrivateMessagePage,
+                   parameters=[OpenApiParameter('page', OpenApiTypes.INT, OpenApiParameter.QUERY)])
+    @extend_schema(methods=['POST'], request=PrivateMessageInput, responses={201: PrivateMessageSerializer})
+    @action(detail=True, methods=['get', 'post'], url_path='private-messages')
+    @transaction.atomic
+    def private_messages(self, request, pk=None):
+        user = request.user
+        if user.role not in ('patient', 'specialist'):
+            raise PermissionDenied()
+        participants = {'patient': user} if user.role == 'patient' else {'specialist': user}
+        question = get_object_or_404(Question.objects.select_for_update(of=('self',)), pk=pk,
+                                     patient__deleted_at__isnull=True, **participants)
+        if (not question.consent or question.revoked_at or not question.specialist_id
+                or question.status not in ('answered', 'closed')
+                or not question.answers.filter(revision=question.revision,
+                                               specialist_id=question.specialist_id,
+                                               validated_at__isnull=False).exists()
+                or (user.role == 'specialist' and not user.professional_verified)):
+            raise NotFound()
+        messages = question.private_messages.filter(specialist_id=question.specialist_id)
+        if request.method == 'GET':
+            page = self.paginate_queryset(messages)
+            response = self.get_paginated_response(PrivateMessageSerializer(page, many=True).data)
+            response.data['read_only'] = question.status == 'closed'
+            return response
+        if question.status == 'closed':
+            raise PermissionDenied('La conversation est clôturée.')
+        serializer = PrivateMessageInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        message = question.private_messages.create(specialist_id=question.specialist_id,
+                                                   sender_role=user.role, **serializer.validated_data)
+        return Response(PrivateMessageSerializer(message).data, status=201)
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):

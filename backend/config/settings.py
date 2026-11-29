@@ -15,6 +15,7 @@ INSTALLED_APPS = [
     'drf_spectacular', 'accounts', 'medical', 'questions', 'knowledge',
 ]
 MIDDLEWARE = [
+    'config.middleware.private_api_responses',
     'django.middleware.security.SecurityMiddleware', 'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware', 'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware', 'django.contrib.auth.middleware.AuthenticationMiddleware',

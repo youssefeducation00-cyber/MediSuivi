@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'core/app_store.dart';
 import 'core/auth_service.dart';
+import 'core/device_reminders.dart';
 import 'core/widgets/startup_error.dart';
 
 Future<void> main() async {
@@ -11,6 +12,11 @@ Future<void> main() async {
     await AppStore.instance.load();
     await AuthService.instance.restore();
     await AppStore.instance.enterAccount();
+    try {
+      await DeviceReminders.instance.start();
+    } catch (_) {
+      // Device scheduling is optional and does not block account access.
+    }
     runApp(
       MediSuiviApp(
         initialRoute: switch (AppStore.instance.role) {

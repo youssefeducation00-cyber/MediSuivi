@@ -13,6 +13,11 @@ class DossierTests(APITestCase):
     def save(self, values):
         return self.client.patch(self.url, values, format='json')
 
+    def test_patient_dossier_responses_are_not_cacheable(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertCountEqual(response['Cache-Control'].split(', '), ['no-store', 'private'])
+
     def test_collections_roundtrip_partial_updates_deletion_and_isolation(self):
         collections = {
             'treatments': [{'id': 't1', 'title': 'Traitement', 'details': {'dose': '1'}}],
@@ -46,7 +51,7 @@ class DossierTests(APITestCase):
         self.assertEqual(self.client.get(self.url).data['revision'], 0)
         record = {'relationship': 'Mère', 'disease': 'Diabète', 'text': 'Mère : Diabète'}
         response = self.save({'revision': 0, 'profile': {'full_name': 'Test Patient', 'phone': '0612345678',
-            'address': 'Adresse test', 'birth_date': '1990-02-03', 'height_cm': '172.50',
+            'address': 'Adresse test', 'birth_date': '1990-02-03', 'height_cm': '172.50', 'weight_kg': '65.00',
             'onboarding_route': '/history-allergies', 'tracking_details': {'Diabète': {'Type': 'Type 2'}}},
             'diseases': ['diabetes', 'asthma'], 'history': [{'kind': 'history', 'label': 'Diabète',
             'note': record['text'], 'details': {'collection': 'record:Antécédents familiaux', 'record': record}}]})
@@ -63,6 +68,15 @@ class DossierTests(APITestCase):
         self.assertEqual(self.save(values).status_code, 200)
         self.assertEqual(self.save(values).status_code, 409)
         self.assertEqual(HealthHistory.objects.filter(patient=self.patient).count(), 1)
+
+    def test_stale_history_edit_returns_conflict_after_record_was_deleted(self):
+        created = self.save({'revision': 0, 'history': [{'kind': 'allergy', 'label': 'Pollen'}]})
+        record_id = created.data['history'][0]['id']
+        self.assertEqual(self.save({'revision': 1, 'history': []}).status_code, 200)
+        self.assertEqual(self.save({'revision': 1, 'history': [
+            {'id': record_id, 'kind': 'allergy', 'label': 'Pollen corrigé'},
+        ]}).status_code, 409)
+        self.assertFalse(HealthHistory.objects.filter(pk=record_id).exists())
 
     def test_invalid_part_rolls_back_entire_dossier(self):
         response = self.save({'revision': 0, 'profile': {'full_name': 'Invalid change'},
@@ -104,6 +118,17 @@ class DossierTests(APITestCase):
                         {'tracking_details': []}]:
             self.assertEqual(self.save({'revision': 0, 'profile': profile}).status_code, 400)
         self.assertEqual(self.save({'profile': {'full_name': 'Missing revision'}}).status_code, 400)
+
+    def test_height_and_weight_are_required_to_continue_onboarding(self):
+        response = self.save({'revision': 0, 'profile': {'onboarding_route': '/history-allergies'}})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.data['profile']), {'height_cm', 'weight_kg'})
+        response = self.save({'revision': 0, 'profile': {
+            'onboarding_route': '/history-allergies', 'height_cm': '170', 'weight_kg': '68',
+        }})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['profile']['blood_group'], '')
+        self.assertEqual(self.save({'revision': 1, 'profile': {'weight_kg': None}}).status_code, 400)
 
     def test_individual_endpoints_invalidate_stale_aggregate_writes(self):
         self.client.get(self.url)

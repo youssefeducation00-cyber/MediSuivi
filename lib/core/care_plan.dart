@@ -3,7 +3,7 @@ import 'dart:math';
 import 'app_store.dart';
 import 'treatment_details.dart';
 
-/// Local care planning; schedules do not create device notifications.
+/// Care planning stored in the patient dossier.
 class CarePlan {
   CarePlan(this.store);
   final AppStore store;
@@ -134,6 +134,11 @@ class CarePlan {
         ...r, 'title': title.trim(), 'text': title.trim(),
         'time': time, 'recurrence': recurrence, 'treatmentId': treatmentId,
         'enabled': enabled,
+        if (recurrence == 'once' &&
+            (r['recurrence'] != recurrence ||
+                r['time'] != time ||
+                r['enabled'] == false))
+          'scheduleDate': DateTime.now().toIso8601String(),
         // Keep today's completion and history when editing the schedule.
       },
     );

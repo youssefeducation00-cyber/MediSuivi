@@ -207,6 +207,35 @@ class PatientDashboard extends StatelessWidget {
           reminders: pending.length,
         ),
         const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.only(top: 14, bottom: 8),
+          child: Text(
+            tr('Mesures, médicaments et rappels', 'القياسات والأدوية والتذكيرات'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+        MsCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.monitor_heart_outlined),
+                title: Text(tr('Saisir une mesure', 'إدخال قياس')),
+                onTap: () => go('/patient/add-measure', diseases.firstOrNull),
+              ),
+              ListTile(
+                leading: const Icon(Icons.medication_outlined),
+                title: Text(tr('Mes médicaments', 'أدويتي')),
+                onTap: () => go('/patient/treatments'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined),
+                title: Text(tr('Rappels et notifications', 'التذكيرات والإشعارات')),
+                onTap: () => go('/patient/reminders'),
+              ),
+            ],
+          ),
+        ),
         LayoutBuilder(
           builder: (context, constraints) {
             if (constraints.maxWidth < 800 ||
@@ -630,17 +659,6 @@ class _Shortcuts extends StatelessWidget {
         tr('Réponses générales validées', 'إجابات عامة مصادق عليها'),
         Icons.help_outline_rounded,
         '/patient/faq',
-        AppColors.primarySoft,
-        AppColors.primary,
-      ),
-      (
-        tr('Mes traitements', 'علاجاتي'),
-        tr(
-          '${store.list('treatments').where((r) => r['active'] != false).length} en cours',
-          '${store.list('treatments').where((r) => r['active'] != false).length} جارية',
-        ),
-        Icons.medication_outlined,
-        '/patient/treatments',
         AppColors.primarySoft,
         AppColors.primary,
       ),

@@ -7,9 +7,11 @@ import '../../core/app_language.dart';
 import '../../core/auth_service.dart';
 import '../../core/widgets/ms_search_field.dart';
 
-/// Archival professional references; these are never patient-validated answers.
+/// Original MedQuAD references with source attribution.
 class ReferenceLibraryScreen extends StatefulWidget {
-  const ReferenceLibraryScreen({super.key});
+  const ReferenceLibraryScreen({super.key, this.initialLanguage = 'en'});
+
+  final String initialLanguage;
 
   @override
   State<ReferenceLibraryScreen> createState() => _ReferenceLibraryScreenState();
@@ -18,6 +20,7 @@ class ReferenceLibraryScreen extends StatefulWidget {
 class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
   List<Map<String, dynamic>> rows = [];
   String query = '', disease = '';
+  late String language = widget.initialLanguage;
   String? error;
   int page = 1, count = 0, generation = 0;
   bool loading = true, hasNext = false;
@@ -47,7 +50,12 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
       final data = await AuthService.instance.api(
         'reference-library',
         method: 'GET',
-        query: {'search': query, 'disease': disease, 'page': '$requestedPage'},
+        query: {
+          'search': query,
+          'disease': disease,
+          'language': language,
+          'page': '$requestedPage',
+        },
       );
       if (!mounted || ticket != generation) return;
       setState(() {
@@ -90,11 +98,34 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
       children: [
         Text(
           tr(
-            'MedQuAD · textes originaux en anglais · CC BY 4.0. Archives à vérifier et à traduire avant toute publication aux patients. Aucune validation médicale MediSuivi à ce stade.',
-            'MedQuAD · النصوص الأصلية بالإنجليزية · CC BY 4.0. يجب مراجعتها وترجمتها قبل نشرها للمرضى. لم تتم المصادقة الطبية عليها في MediSuivi.',
+            'MedQuAD · CC BY 4.0. Les versions française et arabe sont des traductions automatiques en attente de révision médicale.',
+            'MedQuAD · CC BY 4.0. النسختان الفرنسية والعربية مترجمتان آليًا وبانتظار المراجعة الطبية.',
           ),
         ),
         const SizedBox(height: 16),
+        DropdownButtonFormField<String>(
+          initialValue: language,
+          decoration: InputDecoration(
+            labelText: tr('Langue des fiches', 'لغة البطاقات'),
+          ),
+          items: [
+            const DropdownMenuItem(value: 'fr', child: Text('Français')),
+            const DropdownMenuItem(value: 'ar', child: Text('العربية')),
+            DropdownMenuItem(
+              value: 'en',
+              child: Text(tr('Anglais (original)', 'الإنجليزية (النص الأصلي)')),
+            ),
+          ],
+          onChanged: (value) {
+            debounce?.cancel();
+            setState(() {
+              language = value!;
+              query = '';
+            });
+            load();
+          },
+        ),
+        const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: disease,
           decoration: InputDecoration(labelText: tr('Maladie', 'المرض')),
@@ -124,8 +155,9 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
         ),
         const SizedBox(height: 12),
         MsSearchField(
+          key: ValueKey(language),
           value: query,
-          label: tr('Rechercher en anglais', 'البحث بالإنجليزية'),
+          label: tr('Rechercher dans les fiches', 'البحث في البطاقات'),
           onChanged: search,
           onSubmitted: (_) {
             debounce?.cancel();
@@ -146,55 +178,60 @@ class _ReferenceLibraryScreenState extends State<ReferenceLibraryScreen> {
           if (rows.isEmpty)
             Text(
               tr(
-                'Aucun résultat. Essayez un autre terme anglais.',
-                'لا توجد نتائج. جرب كلمة إنجليزية أخرى.',
+                'Aucune fiche trouvée pour ces critères.',
+                'لم يُعثر على بطاقات تطابق هذه المعايير.',
               ),
             ),
           for (final row in rows)
             Card(
               key: ValueKey(row['id']),
-              child: ExpansionTile(
-                title: Text(row['question'] as String),
-                subtitle: Text('${row['source_name']} · ${row['focus']}'),
-                expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                childrenPadding: const EdgeInsets.all(16),
-                children: [
-                  Text(
-                    tr(
-                      'À vérifier — non publié aux patients',
-                      'للمراجعة — غير منشور للمرضى',
+              child: Directionality(
+                textDirection: language == 'ar'
+                    ? TextDirection.rtl
+                    : TextDirection.ltr,
+                child: ExpansionTile(
+                  title: Text(row['question'] as String),
+                  subtitle: Text('${row['source_name']} · ${row['focus']}'),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  childrenPadding: const EdgeInsets.all(16),
+                  children: [
+                    Text(
+                      tr(
+                        'Révision médicale en attente',
+                        'المراجعة الطبية قيد الانتظار',
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  SelectableText(row['answer'] as String),
-                  const Divider(),
-                  SelectableText(
-                    '${tr('Source', 'المصدر')} : ${row['source_url']}',
-                  ),
-                  SelectableText(
-                    '${row['attribution']}\n${row['dataset_url']}\n${row['dataset_revision']}\n${row['source_file']}',
-                  ),
-                  TextButton.icon(
-                    icon: const Icon(Icons.copy),
-                    label: Text(tr('Copier la référence', 'نسخ المرجع')),
-                    onPressed: () async {
-                      await Clipboard.setData(
-                        ClipboardData(
-                          text:
-                              '${row['question']}\n${row['source_url']}\n${row['attribution']}\n${row['dataset_url']}\n${row['dataset_revision']}\n${row['source_file']}',
-                        ),
-                      );
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            tr('Référence copiée.', 'تم نسخ المرجع.'),
+                    const SizedBox(height: 10),
+                    SelectableText(row['answer'] as String),
+                    const Divider(),
+                    SelectableText(
+                      '${tr('Source', 'المصدر')} : ${row['source_url']}',
+                    ),
+                    SelectableText(
+                      '${row['attribution']}\n${row['dataset_url']}\n${row['dataset_revision']}\n${row['source_file']}',
+                    ),
+                    TextButton.icon(
+                      icon: const Icon(Icons.copy),
+                      label: Text(tr('Copier la référence', 'نسخ المرجع')),
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text:
+                                '${row['question']}\n${row['source_url']}\n${row['attribution']}\n${row['dataset_url']}\n${row['dataset_revision']}\n${row['source_file']}',
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                        );
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              tr('Référence copiée.', 'تم نسخ المرجع.'),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             ),
           Row(

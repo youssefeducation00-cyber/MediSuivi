@@ -46,7 +46,7 @@ class AuthService {
   bool professionalSignup = false;
   // Kept only in memory until email verification, never persisted.
   String? _signupPassword;
-  Future<void>? _refreshing;
+  (int, Future<void>)? _refreshing;
   Future<void> _storageQueue = Future.value();
   int _generation = 0;
   Future<void> _persist(Map<String, String>? tokens, int generation) {
@@ -232,10 +232,12 @@ class AuthService {
         'ابدأ التسجيل أو تسجيل الدخول من جديد للحصول على رمز.',
       );
     }
+    final generation = _generation;
     final result = await request(
       mfa ? 'mfa/verify' : 'verify',
       body: {'challenge_id': challengeId, 'code': verificationCode(code)},
     );
+    _requireCurrentSession(generation);
     if (mfa) await _accept(result);
     challengeId = null;
   }
@@ -295,23 +297,26 @@ class AuthService {
         'استخدم الفضاء المناسب لحسابك.',
       );
     }
-    await _persist({'access': access, 'refresh': refresh}, generation);
-    if (generation != _generation) {
-      throw const AuthFailure('Connexion annulée.', 'تم إلغاء تسجيل الدخول.');
-    }
+    _requireCurrentSession(generation);
+    final session = ++_generation;
+    user = null;
+    _access = _refresh = null;
+    await _persist({'access': access, 'refresh': refresh}, session);
+    _requireCurrentSession(session);
     _access = access;
     _refresh = refresh;
     user = profile;
   }
 
   Future<void> refresh() async {
-    if (_refreshing != null) return _refreshing;
+    final pending = _refreshing;
+    if (pending != null && pending.$1 == _generation) return pending.$2;
     final operation = _rotate();
-    _refreshing = operation;
+    _refreshing = (_generation, operation);
     try {
       await operation;
     } finally {
-      _refreshing = null;
+      if (_refreshing?.$2 == operation) _refreshing = null;
     }
   }
 
@@ -329,6 +334,21 @@ class AuthService {
     if (generation != _generation) return;
     _access = access;
     _refresh = refresh;
+  }
+
+  void _requireCurrentSession(int generation) {
+    if (generation != _generation) {
+      throw const AuthFailure(
+        'La session a changé. Reconnectez-vous.',
+        'تغيرت الجلسة. سجل الدخول من جديد.',
+      );
+    }
+  }
+
+  Future<void> _refreshAfterUnauthorized(int generation, String? access) async {
+    _requireCurrentSession(generation);
+    if (access == _access) await refresh();
+    _requireCurrentSession(generation);
   }
 
   Future<Map<String, dynamic>> dossier({Map<String, dynamic>? changes}) async {
@@ -349,10 +369,11 @@ class AuthService {
         'سجل الدخول إلى حسابك.',
       );
     }
-    Future<Map<String, dynamic>> send() => request(
+    final access = _access;
+    Future<Map<String, dynamic>> send(String? token) => request(
       path,
       body: body,
-      access: _access,
+      access: token,
       method: method,
       apiRoot: true,
       query: query,
@@ -360,24 +381,13 @@ class AuthService {
     );
     Map<String, dynamic> result;
     try {
-      result = await send();
+      result = await send(access);
     } on AuthFailure catch (error) {
       if (error.status != 401) rethrow;
-      await refresh();
-      if (generation != _generation) {
-        throw const AuthFailure(
-          'La session a changé. Reconnectez-vous.',
-          'تغيرت الجلسة. سجل الدخول من جديد.',
-        );
-      }
-      result = await send();
+      await _refreshAfterUnauthorized(generation, access);
+      result = await send(_access);
     }
-    if (generation != _generation) {
-      throw const AuthFailure(
-        'La session a changé. Reconnectez-vous.',
-        'تغيرت الجلسة. سجل الدخول من جديد.',
-      );
-    }
+    _requireCurrentSession(generation);
     return result;
   }
 
@@ -385,17 +395,19 @@ class AuthService {
     String path, {
     Map<String, String>? query,
   }) async {
+    final generation = _generation;
     final rows = <Map<String, dynamic>>[];
     for (var page = 1; page <= 500; page++) {
       final response = await api(path, query: {...?query, 'page': '$page'});
+      _requireCurrentSession(generation);
       final items = response['results'];
-      if (items is! List) {
+      if (items is! List || items.any((row) => row is! Map<String, dynamic>)) {
         throw const AuthFailure(
           'Liste du serveur invalide.',
           'قائمة الخادم غير صالحة.',
         );
       }
-      rows.addAll(items.map((row) => Map<String, dynamic>.from(row as Map)));
+      rows.addAll(items.cast<Map<String, dynamic>>());
       if (response['next'] == null) return rows;
     }
     throw const AuthFailure(
@@ -415,17 +427,15 @@ class AuthService {
       );
     }
     try {
+      final access = _access;
       var response = await _client
           .get(
             root.resolve('$path/'),
-            headers: {'Authorization': 'Bearer $_access'},
+            headers: {'Authorization': 'Bearer $access'},
           )
           .timeout(const Duration(seconds: 20));
       if (response.statusCode == 401) {
-        await refresh();
-        if (generation != _generation) {
-          throw const AuthFailure('La session a changé.', 'تغيرت الجلسة.');
-        }
+        await _refreshAfterUnauthorized(generation, access);
         response = await _client
             .get(
               root.resolve('$path/'),
@@ -433,7 +443,8 @@ class AuthService {
             )
             .timeout(const Duration(seconds: 20));
       }
-      if (generation != _generation || response.statusCode != 200) {
+      _requireCurrentSession(generation);
+      if (response.statusCode != 200) {
         throw AuthFailure(
           'Document inaccessible. Le consentement ou l’affectation a peut-être changé.',
           'الوثيقة غير متاحة. ربما تغيرت الموافقة أو تعيين الطبيب.',

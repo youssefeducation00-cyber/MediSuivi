@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 import '../../core/app_store.dart';
 import '../../core/care_plan.dart';
+import '../../core/device_reminders.dart';
 import '../../core/treatment_details.dart';
 import '../../core/search_text.dart';
 import '../../core/widgets/ms_components.dart';
@@ -97,6 +98,21 @@ class _CarePlanScreenState extends State<CarePlanScreen> {
     if (mounted) setState(() {});
   }
 
+  Future<void> scheduleTreatment(Map<String, dynamic> treatment) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CareEditor(
+        reminders: true,
+        row: null,
+        plan: plan,
+        initialTreatment: treatment,
+      ),
+    );
+    if (saved == true && mounted) {
+      Navigator.of(context).pushNamed('/patient/reminders');
+    }
+  }
+
   Future<void> remove(Map<String, dynamic> row) async {
     if (!widget.reminders &&
         store.list('reminders').any((r) => r['treatmentId'] == row['id'])) {
@@ -169,14 +185,84 @@ class _CarePlanScreenState extends State<CarePlanScreen> {
         MsInfoCard(
           subtitle: widget.reminders
               ? tr(
-                  'Planning local : aucune notification système n’est envoyée.',
-                  'جدول محلي: لا يتم إرسال إشعارات من النظام.',
+                  'Planifiez vos mesures et vos prises de médicaments.',
+                  'جدول مواعيد قياساتك وتناول أدويتك.',
                 )
               : tr(
                   'Recopiez votre ordonnance. Toute modification de dose se décide avec votre médecin.',
                   'انقل المعلومات من الوصفة. أي تغيير في الجرعة يُقرر مع الطبيب.',
                 ),
         ),
+        if (widget.reminders)
+          ListenableBuilder(
+            listenable: DeviceReminders.instance,
+            builder: (context, _) {
+              final device = DeviceReminders.instance;
+              if (!device.supported) {
+                return Text(
+                  tr(
+                    'Les notifications système sont disponibles sur Android et iPhone.',
+                    'إشعارات النظام متاحة على أندرويد وآيفون.',
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  SwitchListTile(
+                    title: Text(
+                      tr(
+                        'Notifications sur cet appareil',
+                        'الإشعارات على هذا الجهاز',
+                      ),
+                    ),
+                    value: device.enabled,
+                    onChanged: busy
+                        ? null
+                        : (value) async {
+                            setState(() => busy = true);
+                            try {
+                              if (!await device.setEnabled(value) &&
+                                  context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      tr(
+                                        'Vérifiez les autorisations de notification sur cet appareil.',
+                                        'تحقق من أذونات الإشعارات على هذا الجهاز.',
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (_) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      tr(
+                                        'Impossible de configurer les notifications.',
+                                        'تعذر إعداد الإشعارات.',
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }
+                            } finally {
+                              if (mounted) setState(() => busy = false);
+                            }
+                          },
+                  ),
+                  if (device.failed)
+                    Text(
+                      tr(
+                        'La programmation des notifications a échoué.',
+                        'تعذرت جدولة الإشعارات.',
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         const SizedBox(height: 16),
         if (error != null) ...[
           Text(
@@ -301,10 +387,11 @@ class _CarePlanScreenState extends State<CarePlanScreen> {
                           ? tr('Désactivé', 'معطل')
                           : tr('Activé', 'مفعل'),
                     ),
-                    if (row['treatmentId'] != null)
-                      Text(
-                        tr('Lié à un traitement prescrit', 'مرتبط بعلاج موصوف'),
-                      ),
+                    Text(
+                      row['treatmentId'] != null
+                          ? tr('Prise de médicament', 'تناول الدواء')
+                          : tr('Mesure de santé', 'قياس صحي'),
+                    ),
                     if (row['completedDate'] == today)
                       MsPill(
                         label: tr('Enregistré aujourd’hui', 'تم التسجيل اليوم'),
@@ -387,6 +474,12 @@ class _CarePlanScreenState extends State<CarePlanScreen> {
                           ? tr('Inactif', 'غير نشط')
                           : tr('Actif', 'نشط'),
                     ),
+                    if (row['active'] != false)
+                      TextButton.icon(
+                        onPressed: busy ? null : () => scheduleTreatment(row),
+                        icon: const Icon(Icons.alarm_add_outlined),
+                        label: Text(tr('Planifier une prise', 'جدولة جرعة')),
+                      ),
                   ],
                 ],
               ),
@@ -411,10 +504,12 @@ class _CareEditor extends StatefulWidget {
     required this.reminders,
     required this.row,
     required this.plan,
+    this.initialTreatment,
   });
   final bool reminders;
   final Map<String, dynamic>? row;
   final CarePlan plan;
+  final Map<String, dynamic>? initialTreatment;
   @override
   State<_CareEditor> createState() => _CareEditorState();
 }
@@ -428,7 +523,7 @@ class _CareEditorState extends State<_CareEditor> {
       ),
   };
   late final title = TextEditingController(
-    text: widget.row == null ? '' : widget.plan.title(widget.row!),
+    text: widget.plan.title(widget.row ?? widget.initialTreatment ?? {}),
   );
   late final dosage = TextEditingController(
     text: widget.row?['dosage']?.toString() ?? '',
@@ -442,7 +537,8 @@ class _CareEditorState extends State<_CareEditor> {
       : 'daily';
   late bool enabled =
       widget.row?[widget.reminders ? 'enabled' : 'active'] != false;
-  late String? treatment = widget.row?['treatmentId'] as String?;
+  late String? treatment =
+      (widget.row?['treatmentId'] ?? widget.initialTreatment?['id']) as String?;
   bool saving = false;
   String? error;
   @override
@@ -481,7 +577,9 @@ class _CareEditorState extends State<_CareEditor> {
           details: {for (final e in details.entries) e.key: e.value.text},
         );
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        Navigator.pop(context, widget.initialTreatment == null ? null : true);
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -700,12 +798,15 @@ class _CareEditorState extends State<_CareEditor> {
                     initialValue: treatment,
                     isExpanded: true,
                     decoration: InputDecoration(
-                      labelText: tr('Traitement associé', 'العلاج المرتبط'),
+                      labelText: tr(
+                        'Action à rappeler',
+                        'الإجراء المراد التذكير به',
+                      ),
                     ),
                     items: [
                       DropdownMenuItem<String>(
                         value: null,
-                        child: Text(tr('Aucun', 'بدون')),
+                        child: Text(tr('Faire une mesure', 'إجراء قياس')),
                       ),
                       for (final t in treatments)
                         DropdownMenuItem(

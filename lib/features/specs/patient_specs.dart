@@ -65,10 +65,10 @@ final patientSpecs = <ScreenSpec>[
       field('Adresse'),
       field('Date de naissance'),
       field('Sexe'),
-      info('Informations facultatives', 'À compléter maintenant ou plus tard.'),
-      field('Groupe sanguin'),
       field('Taille (cm)'),
       field('Poids (kg)'),
+      info('Informations facultatives', 'À compléter maintenant ou plus tard.'),
+      field('Groupe sanguin'),
       button('Enregistrer mon profil', route: '/patient/home'),
     ],
   ),
@@ -263,6 +263,11 @@ final patientSpecs = <ScreenSpec>[
     blocks: [
       cardList([
         item(
+          'Scanner un bilan médical',
+          subtitle: 'Photographiez un résultat d’analyse, notamment un bilan de suivi du diabète.',
+          icon: Icons.document_scanner_outlined,
+        ),
+        item(
           'Scanner avec l’appareil photo',
           subtitle: 'Idéal pour une ordonnance ou un résultat papier.\nOuvrir l’appareil photo ›',
           route: '/patient/verify-extraction',
@@ -277,7 +282,7 @@ final patientSpecs = <ScreenSpec>[
       ]),
       info(
         'Photo et confidentialité',
-        'Vérifiez la lisibilité de l’ordonnance avant de l’enregistrer. Aucun envoi ni extraction automatique : la photo reste sur cet appareil.',
+        'Vérifiez la lisibilité de la photo. Vous choisissez les documents à joindre à chaque demande médicale.',
         icon: Icons.privacy_tip_outlined,
       ),
     ],

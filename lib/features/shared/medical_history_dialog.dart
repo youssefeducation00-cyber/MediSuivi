@@ -285,6 +285,13 @@ class _MedicalHistoryDialogState extends State<MedicalHistoryDialog> {
                   ),
                 ),
                 if (widget.allergy) ...[
+                  TextButton.icon(
+                    icon: const Icon(Icons.medication_outlined),
+                    onPressed: () => chooseAllergen('Médicament (à préciser)'),
+                    label: Text(
+                      t('Allergie à un médicament', 'حساسية تجاه دواء'),
+                    ),
+                  ),
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: MsSearchField(

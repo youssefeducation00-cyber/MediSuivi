@@ -112,14 +112,18 @@ class DataExportView(PatientAccountView):
         from medical.dossier import DossierView
         from medical.models import PatientProfile, Measurement, Treatment, Reminder, Document
         from medical.serializers import MeasurementSerializer, TreatmentSerializer, ReminderSerializer, DocumentSerializer
-        from questions.models import Question
-        from questions.serializers import QuestionSerializer
+        from questions.models import Question, PrivateMessage
+        from questions.serializers import QuestionSerializer, PrivateMessageSerializer
         user = User.objects.select_for_update().get(pk=request.user.pk)
         require_active(user)
         profile, _ = PatientProfile.objects.get_or_create(user=user)
         result = {'format': 'medisuivi-personal-export-v1', 'exported_at': timezone.now(),
             'account': UserSerializer(user).data, 'dossier': DossierView().snapshot(user, profile),
             'questions': QuestionSerializer(Question.objects.filter(patient=user).prefetch_related('events', 'answers'), many=True, context={'request': request}).data}
+        result['private_messages'] = [
+            {'question_id': str(message.question_id), **PrivateMessageSerializer(message).data}
+            for message in PrivateMessage.objects.filter(question__patient=user)
+        ]
         for key, model, cls in [('measurements', Measurement, MeasurementSerializer),
                                ('treatments', Treatment, TreatmentSerializer), ('reminders', Reminder, ReminderSerializer),
                                ('documents', Document, DocumentSerializer)]:

@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import '../../core/app_language.dart';
 
 class PrescriptionCamera extends StatefulWidget {
-  const PrescriptionCamera({super.key});
+  const PrescriptionCamera({super.key, this.report = false});
+  final bool report;
   @override
   State<PrescriptionCamera> createState() => _PrescriptionCameraState();
 }
@@ -130,7 +131,11 @@ class _PrescriptionCameraState extends State<PrescriptionCamera>
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(tr('Photographier l’ordonnance', 'تصوير الوصفة الطبية')),
+    title: Text(
+      widget.report
+          ? tr('Scanner un bilan médical', 'مسح تقرير طبي')
+          : tr('Photographier l’ordonnance', 'تصوير الوصفة الطبية'),
+    ),
     content: SizedBox(
       width: 480,
       child: SingleChildScrollView(
@@ -139,7 +144,7 @@ class _PrescriptionCameraState extends State<PrescriptionCamera>
           children: [
             Text(
               tr(
-                'Posez l’ordonnance à plat, éclairez-la et cadrez toute la page. Vérifiez que le texte est lisible.',
+                'Posez le document à plat, éclairez-le et cadrez toute la page. Vérifiez que le texte est lisible.',
                 'ضع الوصفة بشكل مسطح وفي إضاءة جيدة وأظهر الصفحة كاملة. تحقق من وضوح النص.',
               ),
             ),

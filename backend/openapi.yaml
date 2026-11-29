@@ -1690,6 +1690,65 @@ paths:
               schema:
                 $ref: '#/components/schemas/Question'
           description: ''
+  /api/v1/questions/{id}/private-messages/:
+    get:
+      operationId: v1_questions_private_messages_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this question.
+        required: true
+      - in: query
+        name: page
+        schema:
+          type: integer
+      tags:
+      - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateMessagePage'
+          description: ''
+    post:
+      operationId: v1_questions_private_messages_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this question.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrivateMessageInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PrivateMessageInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PrivateMessageInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateMessage'
+          description: ''
   /api/v1/questions/{id}/revoke/:
     post:
       operationId: v1_questions_revoke_create
@@ -1914,8 +1973,15 @@ paths:
   /api/v1/reference-library/:
     get:
       operationId: v1_reference_library_list
-      description: English archival references, never part of the patient FAQ feed.
+      description: Read-only access to MedQuAD references and available translations.
       parameters:
+      - in: query
+        name: language
+        schema:
+          type: string
+          default: en
+          enum: [ar, en, fr]
+        description: Return references available in the requested language.
       - name: ordering
         required: false
         in: query
@@ -1948,8 +2014,15 @@ paths:
   /api/v1/reference-library/{id}/:
     get:
       operationId: v1_reference_library_retrieve
-      description: English archival references, never part of the patient FAQ feed.
+      description: Read-only access to MedQuAD references and available translations.
       parameters:
+      - in: query
+        name: language
+        schema:
+          type: string
+          default: en
+          enum: [ar, en, fr]
+        description: Return references available in the requested language.
       - in: path
         name: id
         schema:
@@ -3602,6 +3675,61 @@ components:
       - question
       - revision
       - source
+    PrivateMessage:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 4000
+        id:
+          type: integer
+          readOnly: true
+        sender_role:
+          allOf:
+          - $ref: '#/components/schemas/SenderRoleEnum'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - sender_role
+      - text
+    PrivateMessageInput:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 4000
+      required:
+      - text
+    PrivateMessagePage:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        read_only:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivateMessage'
+      required:
+      - count
+      - next
+      - previous
+      - read_only
+      - results
     ProfessionalRegister:
       type: object
       properties:
@@ -3909,6 +4037,14 @@ components:
         * `patient` - Patient
         * `specialist` - Spécialiste
         * `moderator` - Modérateur
+    SenderRoleEnum:
+      enum:
+      - patient
+      - specialist
+      type: string
+      description: |-
+        * `patient` - patient
+        * `specialist` - specialist
     StatusEnum:
       enum:
       - submitted

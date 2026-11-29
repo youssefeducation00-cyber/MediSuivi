@@ -30,4 +30,4 @@ flutter test --no-pub
 backend/.venv/Scripts/python.exe backend/manage.py test tests --settings=config.test_settings
 ```
 
-Les paramètres SMTP, les alertes système de rappel et les formalités de mise en exploitation restent à configurer. Aucune donnée clinique réelle ni autorisation CNDP n’est fournie par le dépôt.
+Les notifications de rappel s’activent depuis **Mes rappels** sur Android et iPhone. Sur Android, l’autorisation des alarmes exactes permet le déclenchement à l’heure prévue. Les paramètres SMTP et les formalités de mise en exploitation restent à configurer. Aucune donnée clinique réelle ni autorisation CNDP n’est fournie par le dépôt.

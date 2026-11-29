@@ -39,6 +39,17 @@ const arabicCatalog = <String, String>{
   'À compléter maintenant ou plus tard.': 'يمكن إكمالها الآن أو لاحقاً.',
   'Vérifiez la lisibilité de l’ordonnance avant de l’enregistrer. Aucun envoi ni extraction automatique : la photo reste sur cet appareil.': 'تحقق من وضوح الوصفة قبل حفظها. لا إرسال ولا استخراج تلقائي؛ تبقى الصورة على هذا الجهاز.',
   'Photographier une ordonnance': 'تصوير وصفة طبية',
+  'Scanner un bilan médical': 'مسح تقرير طبي',
+  'Photographiez un résultat d’analyse, notamment un bilan de suivi du diabète.':
+      'صوّر نتيجة تحليل، مثل تقرير متابعة داء السكري.',
+  'Antécédents personnels et familiaux': 'السوابق الشخصية والعائلية',
+  'Maladies ou chirurgies dans la famille et liens de parenté':
+      'الأمراض أو الجراحات في العائلة وصلات القرابة',
+  'Aliments, environnement et médicaments': 'الأطعمة والبيئة والأدوية',
+  'Allergies déclarées': 'الحساسيات المصرح بها',
+  'Vérifiez la lisibilité de la photo. Vous choisissez les documents à joindre à chaque demande médicale.':
+      'تحقق من وضوح الصورة. اختر الوثائق التي تريد إرفاقها بكل طلب طبي.',
+  'Bilan médical enregistré.': 'تم حفظ التقرير الطبي.',
   'Enregistrer mes choix et terminer': 'حفظ اختياراتي والإنهاء',
   'Des choix indépendants et facultatifs': 'اختيارات مستقلة واختيارية',
   'Stockage et contrôle': 'التخزين والتحكم',

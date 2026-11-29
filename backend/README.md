@@ -143,3 +143,11 @@ Documentation des dépendances :
 [DRF 3.16](https://www.django-rest-framework.org/community/3.16-announcement/),
 [Simple JWT](https://django-rest-framework-simplejwt.readthedocs.io/en/latest/settings.html),
 [binaires PostgreSQL EDB](https://www.enterprisedb.com/download-postgresql-binaries).
+### Traductions MedQuAD
+
+Après `import_medquad`, la commande `manage.py translate_medquad fr` puis
+`manage.py translate_medquad ar` ajoute les traductions automatiques aux fiches
+existantes. Elle utilise Argos Translate et les modèles directs anglais vers
+français et anglais vers arabe installés dans l’environnement de traduction.
+Elle peut reprendre après une interruption. L’API sert les textes enregistrés
+dans PostgreSQL et fonctionne sans le moteur de traduction.

@@ -7,6 +7,18 @@ from .models import FAQEntry, ImportedFAQ
 class ImportedFAQSerializer(serializers.ModelSerializer):
     disease_code = serializers.CharField(source='disease.code', read_only=True)
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        language = self.context.get('language', 'en')
+        if language in instance.translations:
+            translation = instance.translations[language]
+            for field in ('focus', 'question', 'answer'):
+                data[field] = translation[field]
+            data['language'] = language
+            data['attribution'] += (' Traduction automatique en français.' if language == 'fr'
+                                    else ' ترجمة آلية إلى العربية.')
+        return data
+
     class Meta:
         model = ImportedFAQ
         fields = ['id', 'disease', 'disease_code', 'focus', 'question', 'answer',

@@ -9,6 +9,7 @@ class ImportedFAQ(models.Model):
     focus = models.CharField(max_length=500)
     question = models.TextField()
     answer = models.TextField()
+    translations = models.JSONField(default=dict, blank=True)
     question_type = models.CharField(max_length=100, blank=True)
     language = models.CharField(max_length=2, default='en', editable=False)
     source_name = models.CharField(max_length=100)

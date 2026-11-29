@@ -138,6 +138,7 @@ même transaction que l'enregistrement de la validation.
 | Méthode | Route | Rôle / effet |
 |---|---|---|
 | GET | `faq/`, `faq/{id}/` | Authentifié ; contenus publiés non échus, sans lien privé |
+| GET | `reference-library/`, `reference-library/{id}/` | Références MedQuAD en lecture seule. Le paramètre `language` prend `en` (original), `fr` ou `ar`. Les traductions automatiques sont en attente de révision. |
 | POST | `faq-proposals/` | Modérateur ; proposition anonymisée à partir d'une source validée |
 | GET | `faq-proposals/`, `faq-proposals/{id}/` | Modérateur ; spécialiste auteur pour ses propositions avec consentement actif |
 | POST | `faq-proposals/{id}/publish/` | Spécialiste auteur de la réponse source ; version exacte et attestation |

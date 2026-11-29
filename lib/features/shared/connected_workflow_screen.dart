@@ -14,6 +14,7 @@ import '../../core/widgets/ms_page.dart';
 import '../../core/widgets/ms_request_card.dart';
 import '../specs/screen_spec.dart';
 import 'reference_library_screen.dart';
+import 'private_conversation_screen.dart';
 
 /// The connected workflow never trusts the demo/local dossier for approvals,
 /// assignment, specialist identity or access to attachments.
@@ -533,6 +534,23 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         ),
       ),
       const SizedBox(height: 16),
+      if ((patient || doctor) &&
+          q['consent'] == true &&
+          q['revoked_at'] == null &&
+          ['answered', 'closed'].contains(q['status']))
+        TextButton.icon(
+          icon: const Icon(Icons.lock_outline),
+          label: Text(tr('Conversation privée', 'محادثة خاصة')),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PrivateConversationScreen(
+                questionId: id,
+                senderRole: patient ? 'patient' : 'specialist',
+                readOnly: q['status'] == 'closed',
+              ),
+            ),
+          ),
+        ),
       if (moderator) ...[
         Text(
           '${tr('Questions de ce patient', 'أسئلة هذا المريض')} : ${q['patient_question_count'] ?? '—'}',
@@ -1322,8 +1340,8 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
               ),
             Text(
               tr(
-                'Les 200 dernières mises à jour de vos demandes. Les notifications système ne sont pas activées.',
-                'آخر 200 تحديث لطلباتك. إشعارات النظام غير مفعلة.',
+                'Les 200 dernières mises à jour de vos demandes.',
+                'آخر 200 تحديث لطلباتك.',
               ),
             ),
             if (rows.isEmpty)

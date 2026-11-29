@@ -9,6 +9,7 @@ import '../../core/widgets/ms_components.dart';
 import '../../core/widgets/ms_page.dart';
 import '../specs/screen_spec.dart';
 import 'faq_edit_dialog.dart';
+import 'reference_library_screen.dart';
 
 class ConnectedFaqScreen extends StatefulWidget {
   const ConnectedFaqScreen({super.key, required this.route});
@@ -42,20 +43,25 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
   Future<void> load() async {
     debounce?.cancel();
     final ticket = ++generation;
+    final contentLanguage = language;
+    final diseaseFilter = disease;
+    final keyword = search.text.trim();
     setState(() {
       loading = true;
       error = null;
     });
     try {
       final catalog = await api.catalog();
+      if (!mounted || ticket != generation) return;
       final results = await api.auth.apiList(
         'faq',
         query: {
-          'language': language,
-          if (disease != 'all') 'disease': disease,
-          if (search.text.trim().isNotEmpty) 'search': search.text.trim(),
+          'language': contentLanguage,
+          if (diseaseFilter != 'all') 'disease': diseaseFilter,
+          if (keyword.isNotEmpty) 'search': keyword,
         },
       );
+      if (!mounted || ticket != generation) return;
       final drafts = moderator
           ? await api.proposals()
           : <Map<String, dynamic>>[];
@@ -66,16 +72,16 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
           proposals = drafts
               .where(
                 (entry) =>
-                    entry['language'] == language &&
-                    (disease == 'all' ||
+                    entry['language'] == contentLanguage &&
+                    (diseaseFilter == 'all' ||
                         catalog.any(
                           (d) =>
-                              d['code'] == disease &&
+                              d['code'] == diseaseFilter &&
                               d['id'] == entry['disease'],
                         )) &&
                     matchesSearch(
                       '${entry['question']} ${entry['answer']} ${(entry['synonyms'] as List? ?? []).join(' ')}',
-                      search.text,
+                      keyword,
                     ),
               )
               .toList();
@@ -162,7 +168,37 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
           ),
         ),
         const SizedBox(height: 16),
+        MsInfoCard(
+          title: tr('Références importées', 'المراجع المستوردة'),
+          subtitle: tr(
+            'Consultez les fiches, leurs traductions et leurs sources.',
+            'اطّلع على البطاقات وترجماتها ومصادرها.',
+          ),
+        ),
+        TextButton.icon(
+          icon: const Icon(Icons.library_books_outlined),
+          label: Text(
+            tr('Ouvrir les références importées', 'فتح المراجع المستوردة'),
+          ),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const ReferenceLibraryScreen(),
+            ),
+          ),
+        ),
       ],
+      if (!moderator)
+        OutlinedButton.icon(
+          icon: const Icon(Icons.library_books_outlined),
+          label: Text(
+            tr('Consulter les fiches MedQuAD', 'اطّلع على بطاقات MedQuAD'),
+          ),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ReferenceLibraryScreen(initialLanguage: language),
+            ),
+          ),
+        ),
       TextField(
         controller: search,
         maxLength: 200,
@@ -184,7 +220,10 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
         onChanged: (_) {
           debounce?.cancel();
           generation++;
-          setState(() => loading = true);
+          setState(() {
+            loading = true;
+            error = null;
+          });
           debounce = Timer(const Duration(milliseconds: 350), load);
         },
       ),
@@ -230,7 +269,14 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
       ),
       const SizedBox(height: 16),
       if (loading) const LinearProgressIndicator(),
-      if (error != null) Semantics(liveRegion: true, child: Text(error!)),
+      if (error != null) ...[
+        Semantics(liveRegion: true, child: Text(error!)),
+        TextButton.icon(
+          onPressed: load,
+          icon: const Icon(Icons.refresh),
+          label: Text(tr('Réessayer', 'إعادة المحاولة')),
+        ),
+      ],
       if (!loading && error == null && entries.isEmpty && proposals.isEmpty)
         MsEmptyState(
           icon: Icons.search_off_outlined,
@@ -238,10 +284,20 @@ class _ConnectedFaqScreenState extends State<ConnectedFaqScreen> {
             'Aucun contenu validé trouvé',
             'لم يعثر على محتوى مصادق عليه',
           ),
-          subtitle: tr(
-            'Essayez un autre mot-clé, une autre maladie ou une autre langue.',
-            'جرب كلمة مفتاحية أو مرضا أو لغة أخرى.',
-          ),
+          subtitle: search.text.trim().isEmpty && disease == 'all'
+              ? moderator
+                    ? tr(
+                        'Aucune FAQ ni proposition dans cette langue pour le moment.',
+                        'لا توجد أسئلة شائعة أو مقترحات بهذه اللغة حالياً.',
+                      )
+                    : tr(
+                        'Aucune FAQ publiée dans cette langue pour le moment. Vous pouvez poser votre question à un médecin.',
+                        'لا توجد أسئلة شائعة منشورة بهذه اللغة حالياً. يمكنك طرح سؤالك على طبيب.',
+                      )
+              : tr(
+                  'Essayez un autre mot-clé, une autre maladie ou une autre langue.',
+                  'جرب كلمة مفتاحية أو مرضا أو لغة أخرى.',
+                ),
         ),
       if (!loading)
         for (final entry in proposals)

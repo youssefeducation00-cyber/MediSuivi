@@ -61,7 +61,7 @@ def close_account(user_id, password, confirmation):
 def purge_account(user_id, now=None):
     from medical.models import (PatientProfile, PatientDisease, DossierCollection, HealthHistory,
                                 Treatment, Reminder, Measurement, Document)
-    from questions.models import Question, Answer, WorkflowEvent, NotificationReceipt
+    from questions.models import Question, Answer, WorkflowEvent, NotificationReceipt, PrivateMessage
     from knowledge.models import FAQEntry
     now = now or timezone.now()
     user = User.objects.select_for_update().get(pk=user_id)
@@ -71,6 +71,7 @@ def purge_account(user_id, now=None):
     # Already anonymized published FAQ is independent from the private dossier.
     FAQEntry.objects.filter(source__question__patient=user).filter(Q(published_at__isnull=True) | Q(anonymized=False)).delete()
     NotificationReceipt.objects.filter(patient=user).delete()
+    PrivateMessage.objects.filter(question__patient=user).delete()
     Answer.objects.filter(question__patient=user).update(text='')
     WorkflowEvent.objects.filter(question__patient=user).update(detail='')
     WorkflowEvent.objects.filter(actor=user).update(detail='')

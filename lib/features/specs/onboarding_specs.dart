@@ -156,13 +156,10 @@ final onboardingSpecs = <ScreenSpec>[
         value: AuthService.demoMode ? '01 / 02 / 2007' : null,
       ),
       field('Sexe', value: AuthService.demoMode ? 'Masculin' : null),
-      info(
-        'Informations facultatives',
-        'Groupe sanguin · Inconnu\nTaille / poids · à compléter plus tard',
-      ),
-      field('Groupe sanguin'),
       field('Taille (cm)'),
       field('Poids (kg)'),
+      info('Informations facultatives', 'Groupe sanguin · Inconnu'),
+      field('Groupe sanguin'),
       button('Continuer', route: '/history-allergies'),
     ],
   ),
@@ -173,20 +170,11 @@ final onboardingSpecs = <ScreenSpec>[
     subtitle: 'Ajoutez les informations utiles à votre dossier.',
     blocks: [
       progress('Configuration du dossier', 0.55),
+      section('Antécédents personnels et familiaux'),
       cardList([
-        item(
-          'Allergies',
-          subtitle: 'Aucune allergie renseignée',
-          badge: 'Ajouter',
-        ),
         item(
           'Antécédents médicaux',
           subtitle: 'Aucun antécédent ajouté',
-          badge: 'Ajouter',
-        ),
-        item(
-          'Antécédents familiaux',
-          subtitle: 'Maladies dans la famille et liens de parenté',
           badge: 'Ajouter',
         ),
         item(
@@ -197,6 +185,20 @@ final onboardingSpecs = <ScreenSpec>[
         item(
           'Autres maladies',
           subtitle: 'Aucune autre maladie renseignée',
+          badge: 'Ajouter',
+        ),
+        item(
+          'Antécédents familiaux',
+          subtitle:
+              'Maladies ou chirurgies dans la famille et liens de parenté',
+          badge: 'Ajouter',
+        ),
+      ]),
+      section('Allergies déclarées'),
+      cardList([
+        item(
+          'Allergies',
+          subtitle: 'Aliments, environnement et médicaments',
           badge: 'Ajouter',
         ),
       ]),
@@ -308,6 +310,7 @@ final onboardingSpecs = <ScreenSpec>[
     blocks: [
       progress('Configuration du dossier', 0.9),
       button('Photographier une ordonnance'),
+      button('Scanner un bilan médical'),
       info(
         'Ordonnance, analyse ou compte rendu',
         'PDF ou photo',

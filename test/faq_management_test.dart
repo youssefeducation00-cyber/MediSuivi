@@ -67,6 +67,54 @@ void main() {
   );
 
   testWidgets(
+    'Le patient ouvre MedQuAD en français et peut afficher la version arabe',
+    (tester) async {
+      store.role = 'patient';
+      final requestedLanguages = <String?>[];
+      AuthService.instance = AuthService(
+        client: MockClient((request) async {
+          final library = request.url.path.endsWith('/reference-library/');
+          final language = request.url.queryParameters['language'];
+          if (library) requestedLanguages.add(language);
+          final arabic = language == 'ar';
+          return http.Response(
+            jsonEncode({
+              'count': library ? 1 : 0,
+              'next': null,
+              'results': [
+                if (library)
+                  {
+                    'id': 1,
+                    'question': arabic ? 'ما هو الربو؟' : 'Qu’est-ce que l’asthme ?',
+                    'answer': arabic ? 'نص بالعربية' : 'Texte en français',
+                    'focus': arabic ? 'الربو' : 'Asthme',
+                    'source_name': 'MedQuAD',
+                  },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      )..user = {'id': 1, 'role': 'patient'};
+      await tester.pumpWidget(
+        const MediSuiviApp(initialRoute: '/patient/faq'),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Consulter les fiches MedQuAD'));
+      expect(find.text('Qu’est-ce que l’asthme ?'), findsOneWidget);
+      await tap(tester, find.text('Français'));
+      await tap(tester, find.text('العربية').last);
+      final question = find.text('ما هو الربو؟');
+      expect(question, findsOneWidget);
+      expect(Directionality.of(tester.element(question)), TextDirection.rtl);
+      await tap(tester, question);
+      expect(find.text('نص بالعربية'), findsOneWidget);
+      expect(requestedLanguages, ['fr', 'ar']);
+    },
+  );
+
+  testWidgets(
     'Le modérateur connecté modifie une FAQ et retrouve la version en attente',
     (tester) async {
       store.role = 'moderator';

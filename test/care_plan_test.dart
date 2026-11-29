@@ -266,6 +266,41 @@ void main() {
     },
   );
   testWidgets(
+    'Le raccourci patient permet de programmer une prise liée au médicament',
+    (tester) async {
+      await plan.saveTreatment(
+        name: 'Médicament test',
+        dosage: 'Selon ordonnance',
+        active: true,
+      );
+      await tester.pumpWidget(
+        const MediSuiviApp(initialRoute: '/patient/home'),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Mes médicaments'));
+      await tester.tap(find.text('Mes médicaments'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Planifier une prise'));
+      await tester.tap(find.text('Planifier une prise'));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      final fields = find.descendant(
+        of: dialog,
+        matching: find.byType(TextFormField),
+      );
+      await tester.tap(fields.at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      final reminder = store.list('reminders').single;
+      expect(reminder['treatmentId'], store.list('treatments').single['id']);
+      expect(reminder['title'], 'Médicament test');
+      expect(find.text('Mes rappels'), findsOneWidget);
+    },
+  );
+  testWidgets(
     'Création d’un rappel avec heure puis suivi visible sur l’accueil',
     (tester) async {
       await tester.pumpWidget(const MediSuiviApp());

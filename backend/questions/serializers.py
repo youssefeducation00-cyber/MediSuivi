@@ -153,3 +153,21 @@ class ContextSerializer(serializers.Serializer):
 
 class ReadNotificationsSerializer(serializers.Serializer):
     ids = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=200, allow_empty=False)
+
+
+class PrivateMessageInput(serializers.Serializer):
+    text = serializers.CharField(max_length=4000)
+
+
+class PrivateMessageSerializer(PrivateMessageInput):
+    id = serializers.IntegerField(read_only=True)
+    sender_role = serializers.ChoiceField(choices=['patient', 'specialist'], read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+
+
+class PrivateMessagePage(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    read_only = serializers.BooleanField()
+    results = PrivateMessageSerializer(many=True)

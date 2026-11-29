@@ -6,31 +6,53 @@ from rest_framework import viewsets, mixins
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from accounts.permissions import IsModerator, IsSpecialist
 from .models import FAQEntry
 from .serializers import PublicFAQSerializer, PrepareFAQSerializer, PublishFAQSerializer, ReviseFAQSerializer, check_anonymized
 import unicodedata
 
 
+reference_language = OpenApiParameter(
+    'language', str, enum=['en', 'fr', 'ar'], default='en',
+    description='Return references available in the requested language.',
+)
+
+
+@extend_schema_view(
+    list=extend_schema(parameters=[reference_language]),
+    retrieve=extend_schema(parameters=[reference_language]),
+)
 class ImportedFAQViewSet(viewsets.ReadOnlyModelViewSet):
-    """English archival references, never part of the patient FAQ feed."""
+    """Read-only access to MedQuAD references and available translations."""
     from .serializers import ImportedFAQSerializer
     serializer_class = ImportedFAQSerializer
+
+    def requested_language(self):
+        language = self.request.query_params.get('language', 'en')
+        if language not in ('en', 'fr', 'ar'):
+            raise ValidationError('Langue disponible : en, fr, ar.')
+        return language
+
+    def get_serializer_context(self):
+        return {**super().get_serializer_context(), 'language': self.requested_language()}
 
     def get_permissions(self):
         from rest_framework.permissions import BasePermission
 
-        class VerifiedProfessional(BasePermission):
+        class ReferenceReader(BasePermission):
             def has_permission(self, request, view):
                 u = request.user
-                return u.is_authenticated and (u.role == 'moderator' or
+                return u.is_authenticated and (u.role in ['patient', 'moderator'] or
                     (u.role == 'specialist' and u.professional_verified))
-        return [VerifiedProfessional()]
+        return [ReferenceReader()]
 
     def get_queryset(self):
         from .models import ImportedFAQ
         qs = ImportedFAQ.objects.select_related('disease').all()
+        language = self.requested_language()
+        if language != 'en':
+            qs = qs.filter(translations__has_key=language)
         disease = self.request.query_params.get('disease', '')
         if disease:
             qs = qs.filter(disease__code=disease)
@@ -38,7 +60,14 @@ class ImportedFAQViewSet(viewsets.ReadOnlyModelViewSet):
         if len(search) > 200:
             raise ValidationError('Recherche limitée à 200 caractères.')
         for word in search.split():
-            qs = qs.filter(Q(question__icontains=word) | Q(answer__icontains=word) | Q(focus__icontains=word))
+            if language == 'en':
+                qs = qs.filter(Q(question__icontains=word) | Q(answer__icontains=word) | Q(focus__icontains=word))
+            else:
+                qs = qs.filter(
+                    Q(**{f'translations__{language}__question__icontains': word}) |
+                    Q(**{f'translations__{language}__answer__icontains': word}) |
+                    Q(**{f'translations__{language}__focus__icontains': word})
+                )
         return qs
 
 

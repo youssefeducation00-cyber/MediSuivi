@@ -55,7 +55,7 @@ class ReferenceLibraryTests(APITestCase):
             with self.assertRaises(CommandError):
                 call_command('import_medquad', archive=path, stdout=io.StringIO())
 
-    def test_only_verified_professionals_can_read_and_never_publish(self):
+    def test_patients_and_verified_professionals_have_read_only_access(self):
         patient = User.objects.create_user('p@ref.test', 'Password-123', email_verified=True)
         doctor = User.objects.create_user('d@ref.test', 'Password-123', role='specialist',
             email_verified=True, professional_verified=True)
@@ -64,14 +64,27 @@ class ReferenceLibraryTests(APITestCase):
             focus='Asthma', question='What is asthma?', answer='Archive to review.', source_name='NHLBI',
             source_url='https://www.nhlbi.nih.gov/health/asthma', dataset_revision='0'*40,
             source_file='fixture.xml', attribution='CC BY 4.0', content_sha256='a'*64)
+        entry.translations = {
+            'fr': {'focus': 'Asthme', 'question': 'Qu’est-ce que l’asthme ?', 'answer': 'Fiche à relire.'},
+            'ar': {'focus': 'الربو', 'question': 'ما هو الربو؟', 'answer': 'بطاقة للمراجعة.'},
+        }
+        entry.save(update_fields=['translations'])
         endpoint = '/api/v1/reference-library/'
         self.assertEqual(self.client.get(endpoint).status_code, 401)
         self.client.force_authenticate(patient)
-        self.assertEqual(self.client.get(endpoint).status_code, 403)
-        self.assertEqual(self.client.get(f'{endpoint}{entry.pk}/').status_code, 403)
+        self.assertEqual(self.client.get(f'{endpoint}{entry.pk}/').status_code, 200)
+        for language, keyword in [('fr', 'asthme'), ('ar', 'الربو')]:
+            translated = self.client.get(endpoint, {'language': language, 'search': keyword})
+            self.assertEqual(translated.status_code, 200)
+            row = translated.data['results'][0]
+            self.assertEqual(row['language'], language)
+            self.assertEqual(row['question'], entry.translations[language]['question'])
+            self.assertEqual(row['answer'], entry.translations[language]['answer'])
+            self.assertEqual(row['source_url'], entry.source_url)
+        self.assertEqual(self.client.get(endpoint, {'language': 'xx'}).status_code, 400)
         self.assertEqual(self.client.get('/api/v1/faq/').data['count'], 0)
-        for professional in [doctor, moderator]:
-            self.client.force_authenticate(professional)
+        for reader in [patient, doctor, moderator]:
+            self.client.force_authenticate(reader)
             result = self.client.get(endpoint, {'disease': 'asthma', 'search': 'asthma'})
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result.data['count'], 1)

@@ -79,3 +79,14 @@ class NotificationReceipt(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['patient', 'event'], name='unique_patient_notification_receipt')]
+
+
+class PrivateMessage(models.Model):
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='private_messages')
+    specialist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    sender_role = models.CharField(max_length=10, choices=[('patient', 'Patient'), ('specialist', 'Médecin')])
+    text = models.TextField(max_length=4000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-pk']

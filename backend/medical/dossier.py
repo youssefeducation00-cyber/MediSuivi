@@ -15,8 +15,11 @@ class DossierHistorySerializer(HealthHistorySerializer):
     id = serializers.IntegerField(min_value=1, required=False)
 
 
-class DossierWriteSerializer(serializers.Serializer):
+class DossierRevisionSerializer(serializers.Serializer):
     revision = serializers.IntegerField(min_value=0)
+
+
+class DossierWriteSerializer(DossierRevisionSerializer):
     profile = PatientProfileSerializer(required=False)
     diseases = serializers.ListField(child=serializers.SlugField(), allow_empty=True, required=False)
     history = DossierHistorySerializer(many=True, required=False)
@@ -61,7 +64,8 @@ class DossierWriteSerializer(serializers.Serializer):
                 continue
             for row in history:
                 details = row.get('details', {})
-                category = details.get('collection') or {'allergy': 'record:Allergies', 'surgery': 'record:Chirurgies / hospitalisations', 'other': 'record:Autres maladies', 'history': 'record:Antécédents médicaux'}.get(row['kind'])
+                category = details.get('collection') if isinstance(details, dict) else None
+                category = category or {'allergy': 'record:Allergies', 'surgery': 'record:Chirurgies / hospitalisations', 'other': 'record:Autres maladies', 'history': 'record:Antécédents médicaux'}.get(row['kind'])
                 if category == collection:
                     raise serializers.ValidationError({'history': 'Une information et sa déclaration d’absence sont incompatibles.'})
         if preferences.get('noCurrentTreatments') is True and collections.get('treatments'):
@@ -132,13 +136,28 @@ class DossierView(APIView):
         from accounts.authentication import require_active
         require_active(user)
         profile, _ = PatientProfile.objects.get_or_create(user=user)
+        revision = DossierRevisionSerializer(data=request.data)
+        revision.is_valid(raise_exception=True)
+        if revision.validated_data['revision'] != profile.dossier_revision:
+            return Response({'detail': 'Le dossier a changé. Reconnectez-vous pour récupérer sa dernière version.'},
+                            status=status.HTTP_409_CONFLICT)
         serializer = DossierWriteSerializer(data=request.data, context={'request': request})
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        if values.get('revision') != profile.dossier_revision:
-            return Response({'detail': 'Le dossier a changé. Reconnectez-vous pour récupérer sa dernière version.'},
-                            status=status.HTTP_409_CONFLICT)
-        for key, value in values.get('profile', {}).items():
+        profile_changes = values.get('profile', {})
+        after_general = {'/history-allergies', '/treatments-setup', '/tracking-settings',
+                         '/documents-onboarding', '/consent', '/ready'}
+        advancing = (profile.onboarding_route not in after_general
+                     and profile_changes.get('onboarding_route') in after_general)
+        required_dimensions = {
+            field: 'Cette information est obligatoire.'
+            for field in ('height_cm', 'weight_kg')
+            if (advancing or (getattr(profile, field) is not None and field in profile_changes))
+            and profile_changes.get(field, getattr(profile, field)) is None
+        }
+        if required_dimensions:
+            raise serializers.ValidationError({'profile': required_dimensions})
+        for key, value in profile_changes.items():
             setattr(profile, key, value)
         if 'diseases' in values:
             selected = Disease.objects.filter(code__in=values['diseases'])

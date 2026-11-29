@@ -24,6 +24,7 @@ void main() {
         const MediSuiviApp(initialRoute: '/history-allergies'),
       );
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Aucune allergie connue'));
       await tester.tap(find.text('Aucune allergie connue'));
       await tester.pumpAndSettle();
       expect(store.data['noKnownAllergies'], true);
@@ -63,7 +64,7 @@ void main() {
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(find.text('Choisissez le lien de parenté.'), findsOneWidget);
-      expect(find.text('Renseignez la maladie.'), findsOneWidget);
+      expect(find.text('Renseignez cet antécédent.'), findsOneWidget);
       await tester.tap(find.byType(DropdownButtonFormField<String>).first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mère').last);
@@ -78,6 +79,7 @@ void main() {
       await tester.pumpAndSettle();
       final entry = store.list('record:Antécédents familiaux').single;
       expect(entry['relationship'], 'Mère');
+      expect(entry['family_history_type'], 'medical');
       expect(entry['disease'], 'Diabète');
       expect(entry['diagnosis_age'], 45);
       expect(entry['details'], 'Traitement en cours');
@@ -120,6 +122,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Masculin').last);
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(2), '170');
+    await tester.enterText(find.byType(TextField).at(3), '68');
     for (final date in ['31/02/2000', '01/01/2999', '2000-01-01']) {
       await tester.enterText(find.byType(TextField).at(1), date);
       await tester.ensureVisible(find.text('Continuer'));
@@ -145,9 +149,20 @@ void main() {
     await tester.ensureVisible(find.text('Continuer'));
     await tester.tap(find.text('Continuer'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('auth-error')), findsOneWidget);
+    final height = find.byType(TextField).at(2);
+    final weight = find.byType(TextField).at(3);
+    await tester.ensureVisible(height);
+    await tester.enterText(height, '170');
+    await tester.ensureVisible(weight);
+    await tester.enterText(weight, '68,5');
+    await tester.ensureVisible(find.text('Continuer'));
+    await tester.tap(find.text('Continuer'));
+    await tester.pumpAndSettle();
     await store.load();
     expect(store.patientStartRoute, '/history-allergies');
     expect(store.data['patientProfile']['Nom complet'], 'Nom Test');
+    expect(store.data['patientProfile']['Poids (kg)'], '68,5');
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       const MediSuiviApp(initialRoute: '/patient/profile'),
@@ -174,8 +189,8 @@ void main() {
     await tester.tap(find.text('Informations facultatives'));
     await tester.pumpAndSettle();
     expect(find.text('Groupe sanguin'), findsOneWidget);
-    expect(find.text('Taille (cm)'), findsOneWidget);
-    expect(find.text('Poids (kg)'), findsOneWidget);
+    expect(find.text('Taille (cm) *'), findsOneWidget);
+    expect(find.text('Poids (kg) *'), findsOneWidget);
     await tester.ensureVisible(find.byType(ExpansionTile));
     await tester.tap(find.text('Informations facultatives'));
     await tester.pumpAndSettle();

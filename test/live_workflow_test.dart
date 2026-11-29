@@ -191,6 +191,21 @@ void main() {
           ))['approved'],
           isNull,
         );
+        final conversation = 'questions/$id/private-messages';
+        await patient.api(conversation, body: {'text': 'Précision du patient'});
+        expect(
+          (await doctor.apiList(conversation)).single['sender_role'],
+          'patient',
+        );
+        await doctor.api(conversation, body: {'text': 'Suivi du médecin'});
+        expect(
+          (await patient.apiList(conversation)).first['text'],
+          'Suivi du médecin',
+        );
+        await expectLater(
+          mod.apiList(conversation),
+          throwsA(isA<AuthFailure>().having((e) => e.status, 'status', 403)),
+        );
         final source = await mod.api('questions/$id/faq-source');
         final proposal = await mod.api(
           'faq-proposals',
@@ -224,6 +239,10 @@ void main() {
         );
         expect(await patient.apiList('questions/notifications'), isNotEmpty);
         await patient.api('questions/$id/revoke', body: {});
+        await expectLater(
+          doctor.apiList(conversation),
+          throwsA(isA<AuthFailure>().having((e) => e.status, 'status', 404)),
+        );
         await expectLater(
           doctor.api('questions/$id/context'),
           throwsA(isA<AuthFailure>().having((e) => e.status, 'status', 404)),

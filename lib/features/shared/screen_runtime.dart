@@ -51,7 +51,7 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
   final otherDiabetesAnchor = GlobalKey();
   final otherDiabetesFocus = FocusNode();
   bool privacyAccepted = false;
-  static const optionalFields = ['Groupe sanguin', 'Taille (cm)', 'Poids (kg)'];
+  static const optionalFields = ['Groupe sanguin'];
   AuthFailure? authError;
   final errorAnchor = GlobalKey();
   final visiblePasswords = <int>{};
@@ -564,10 +564,29 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
               },
         });
       }
-      if (!AuthService.demoMode &&
-          ((route == '/general-info' && action.route == '/history-allergies') ||
-              (route == '/patient/profile' &&
-                  action.route == '/patient/home'))) {
+      final savesGeneralInfo =
+          route == '/general-info' && action.route == '/history-allergies';
+      final savesProfile =
+          route == '/patient/profile' && action.route == '/patient/home';
+      if (savesGeneralInfo || savesProfile) {
+        for (final (field, max) in [
+          ('Taille (cm)', 999.99),
+          ('Poids (kg)', 9999.99),
+        ]) {
+          final input = value(field).replaceAll(',', '.');
+          final number = double.tryParse(input);
+          if (!RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(input) ||
+              number == null ||
+              number < 1 ||
+              number > max) {
+            throw AuthFailure(
+              'Renseignez une valeur valide pour $field.',
+              'أدخل قيمة صحيحة في الحقل ${tx(field)}.',
+            );
+          }
+        }
+      }
+      if (!AuthService.demoMode && (savesGeneralInfo || savesProfile)) {
         if (value('Nom complet').isEmpty) {
           throw const AuthFailure(
             'Renseignez votre nom complet.',
@@ -779,7 +798,7 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
 
   bool requiredField(String? title) {
     if (['/general-info', '/patient/profile'].contains(route)) {
-      return title == 'Nom complet' ||
+      return ['Nom complet', 'Taille (cm)', 'Poids (kg)'].contains(title) ||
           (route == '/general-info' &&
               ['Date de naissance', 'Sexe'].contains(title));
     }
@@ -970,20 +989,27 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
     }
   }
 
-  Future<void> capturePrescription() async {
+  Future<void> capturePrescription({bool report = false}) async {
     final bytes = await showDialog<Uint8List>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const PrescriptionCamera(),
+      builder: (_) => PrescriptionCamera(report: report),
     );
     if (bytes == null || !mounted) return;
-    final name = TextEditingController(text: tr('Ordonnance', 'وصفة طبية'));
+    var name = report
+        ? tr('Bilan médical', 'تقرير طبي')
+        : tr('Ordonnance', 'وصفة طبية');
     final title = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(tr('Enregistrer l’ordonnance', 'حفظ الوصفة')),
-        content: TextField(
-          controller: name,
+        title: Text(
+          report
+              ? tr('Enregistrer le bilan', 'حفظ التقرير')
+              : tr('Enregistrer l’ordonnance', 'حفظ الوصفة'),
+        ),
+        content: TextFormField(
+          initialValue: name,
+          onChanged: (value) => name = value,
           decoration: InputDecoration(
             labelText: tr('Nom du document', 'اسم الوثيقة'),
           ),
@@ -995,8 +1021,8 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
           ),
           TextButton(
             onPressed: () {
-              if (name.text.trim().isNotEmpty) {
-                Navigator.pop(ctx, name.text.trim());
+              if (name.trim().isNotEmpty) {
+                Navigator.pop(ctx, name.trim());
               }
             },
             child: Text(tx('Enregistrer')),
@@ -1004,19 +1030,21 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         ],
       ),
     );
-    Future<void>.delayed(const Duration(seconds: 1), name.dispose);
     if (title == null || !mounted) return;
     try {
       await store.add('documents', {
         'text': title,
         'date': DateTime.now().toIso8601String(),
         'source': 'camera',
+        if (report) 'category': 'medical_report',
         'imageBase64': base64Encode(bytes),
         'size': bytes.length,
       });
       if (mounted) {
         message(
-          AuthService.demoMode
+          report
+              ? 'Bilan médical enregistré.'
+              : AuthService.demoMode
               ? 'Ordonnance enregistrée sur cet appareil.'
               : 'Ordonnance enregistrée dans votre compte.',
         );
@@ -1353,7 +1381,7 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
                 : (b.title == 'Code de vérification' ||
                       b.title == 'Code de sécurité')
                 ? TextInputType.number
-                : b.title == 'Glycémie'
+                : ['Glycémie', 'Taille (cm)', 'Poids (kg)'].contains(b.title)
                 ? const TextInputType.numberWithOptions(decimal: true)
                 : null,
             onChanged: (_) => setState(() => authError = null),
@@ -1442,9 +1470,14 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
       final action = b.actions.isNotEmpty
           ? b.actions.first
           : SpecAction(label: b.title ?? 'Continuer');
-      if (action.label == 'Photographier une ordonnance') {
+      if (action.label == 'Photographier une ordonnance' ||
+          action.label == 'Scanner un bilan médical') {
         return OutlinedButton.icon(
-          onPressed: saving ? null : capturePrescription,
+          onPressed: saving
+              ? null
+              : () => capturePrescription(
+                  report: action.label == 'Scanner un bilan médical',
+                ),
           icon: const Icon(Icons.photo_camera_outlined),
           label: Text(tx(action.label)),
         );
@@ -2004,7 +2037,9 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
                         }
                         if (route == '/patient/add-document') {
                           if (item.title.contains('Scanner')) {
-                            capturePrescription();
+                            capturePrescription(
+                              report: item.title == 'Scanner un bilan médical',
+                            );
                             return;
                           }
                           importFile();

@@ -22,12 +22,14 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
   final otherFocus = FocusNode();
   String? relationship;
   String? side;
+  bool surgical = false;
 
   @override
   void initState() {
     super.initState();
     final initial = widget.initial;
     if (initial == null) return;
+    surgical = initial['family_history_type'] == 'surgery';
     final relative = initial['relationship'] as String?;
     const known = [
       'Père',
@@ -86,8 +88,8 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
               children: [
                 Text(
                   t(
-                    'Ajoutez une maladie par proche. Vous pourrez ajouter plusieurs proches ou maladies.',
-                    'أضف مرضاً لكل قريب. يمكنك إضافة عدة أقارب أو أمراض.',
+                    'Ajoutez un antécédent médical ou chirurgical par proche.',
+                    'أضف سابقة مرضية أو جراحية لكل قريب.',
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -187,13 +189,34 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
                   onChanged: (value) => side = value,
                 ),
                 const SizedBox(height: 12),
+                DropdownButtonFormField<bool>(
+                  initialValue: surgical,
+                  decoration: InputDecoration(
+                    labelText: t('Type d’antécédent', 'نوع السابقة'),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: false,
+                      child: Text(t('Médical', 'مرضي')),
+                    ),
+                    DropdownMenuItem(
+                      value: true,
+                      child: Text(t('Chirurgical', 'جراحي')),
+                    ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => surgical = value ?? false),
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: disease,
                   decoration: InputDecoration(
-                    labelText: t('Maladie / diagnostic *', 'المرض / التشخيص *'),
+                    labelText: surgical
+                        ? t('Chirurgie / intervention *', 'الجراحة / التدخل *')
+                        : t('Maladie / diagnostic *', 'المرض / التشخيص *'),
                   ),
                   validator: (value) => value!.trim().isEmpty
-                      ? t('Renseignez la maladie.', 'أدخل المرض.')
+                      ? t('Renseignez cet antécédent.', 'أدخل هذه السابقة.')
                       : null,
                 ),
                 const SizedBox(height: 12),
@@ -202,8 +225,12 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: t(
-                      'Âge au diagnostic (facultatif)',
-                      'العمر عند التشخيص (اختياري)',
+                      surgical
+                          ? 'Âge à l’intervention (facultatif)'
+                          : 'Âge au diagnostic (facultatif)',
+                      surgical
+                          ? 'العمر عند التدخل (اختياري)'
+                          : 'العمر عند التشخيص (اختياري)',
                     ),
                   ),
                   validator: (value) {
@@ -249,16 +276,21 @@ class _FamilyHistoryDialogState extends State<FamilyHistoryDialog> {
             Navigator.pop(context, <String, dynamic>{
               'relationship': relative,
               'family_side': side,
+              'family_history_type': surgical ? 'surgery' : 'medical',
               'disease': disease.text.trim(),
               'diagnosis_age': int.tryParse(age.text.trim()),
               'details': details.text.trim(),
               'date': DateTime.now().toIso8601String(),
               'text': [
-                '$relative${side == null || side == 'Non précisée' ? '' : ' · $side'} : ${disease.text.trim()}',
+                '$relative${side == null || side == 'Non précisée' ? '' : ' · $side'} : ${disease.text.trim()}${surgical ? ' · ${t('Chirurgie', 'جراحة')}' : ''}',
                 if (age.text.trim().isNotEmpty)
                   t(
-                    'Diagnostic à ${age.text.trim()} ans',
-                    'التشخيص في عمر ${age.text.trim()} سنة',
+                    surgical
+                        ? 'Intervention à ${age.text.trim()} ans'
+                        : 'Diagnostic à ${age.text.trim()} ans',
+                    surgical
+                        ? 'التدخل في عمر ${age.text.trim()} سنة'
+                        : 'التشخيص في عمر ${age.text.trim()} سنة',
                   ),
                 if (details.text.trim().isNotEmpty) details.text.trim(),
               ].join('\n'),

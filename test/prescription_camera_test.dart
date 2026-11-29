@@ -113,6 +113,28 @@ void main() {
     expect(find.text('Votre dossier est prêt'), findsOneWidget);
   });
 
+  testWidgets('A medical report is saved as a selectable patient document', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MediSuiviApp(initialRoute: '/patient/add-document'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Scanner un bilan médical'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Prendre la photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Utiliser cette photo'));
+    await tester.pumpAndSettle();
+    expect(store.list('documents'), isEmpty);
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    final report = store.list('documents').single;
+    expect(report['category'], 'medical_report');
+    expect(report['text'], 'Bilan médical');
+    expect(base64Decode(report['imageBase64'] as String), isNotEmpty);
+  });
+
   testWidgets('Photo preview requires confirmation and survives reload', (
     tester,
   ) async {
