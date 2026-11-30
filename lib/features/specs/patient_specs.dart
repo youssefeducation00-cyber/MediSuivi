@@ -288,7 +288,7 @@ final patientSpecs = <ScreenSpec>[
     ],
   ),
   ScreenSpec(
-    figmaName: '25 • Vérifier l’extraction IA — modern',
+    figmaName: '25 • Vérifier le document — modern',
     route: '/patient/verify-extraction',
     title: 'Vérifier le document',
     subtitle: 'Analyse biologique · photo',
@@ -296,9 +296,9 @@ final patientSpecs = <ScreenSpec>[
     navIndex: 3,
     blocks: [
       info(
-        'Informations proposées par l’IA',
+        'Informations du document',
         'Vérifiez chaque champ avant d’enregistrer.',
-        icon: Icons.auto_awesome_outlined,
+        icon: Icons.description_outlined,
       ),
       cardList([
         item(
@@ -383,11 +383,6 @@ final patientSpecs = <ScreenSpec>[
         item('✓ En validation médicale', subtitle: 'Aujourd’hui · 10:15'),
         item('○ Répondue', subtitle: 'En attente'),
       ]),
-      info(
-        'Traçabilité',
-        'Le brouillon IA reste invisible. Chaque changement de statut est horodaté.',
-        icon: Icons.history_rounded,
-      ),
       button(
         'Voir une réponse validée (démo)',
         route: '/patient/validated-answer',

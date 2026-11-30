@@ -9,12 +9,14 @@ import '../../core/auth_service.dart';
 import '../../core/medical_api.dart';
 import '../../core/measurement_format.dart';
 import '../../core/search_text.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/widgets/ms_components.dart';
 import '../../core/widgets/ms_page.dart';
 import '../../core/widgets/ms_request_card.dart';
 import '../specs/screen_spec.dart';
 import 'reference_library_screen.dart';
 import 'private_conversation_screen.dart';
+import 'message_text.dart';
 
 /// The connected workflow never trusts the demo/local dossier for approvals,
 /// assignment, specialist identity or access to attachments.
@@ -42,12 +44,10 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
       proposals = [];
   Map<String, dynamic>? question, contextData;
   bool loading = true, busy = false, dirty = false;
-  bool anonymizedReply = false;
-  String? translationProposal, translationLanguage;
   String? error;
   int generation = 0;
   int? category, specialist, editorRevision;
-  String language = 'fr', filter = 'all', query = '';
+  String filter = 'all', query = '';
   int? diseaseFilter;
   String sortOrder = 'oldest';
   final attested = <int>{};
@@ -59,7 +59,6 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    language = isArabic ? 'ar' : 'fr';
     load();
   }
 
@@ -97,7 +96,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         questions = await api.auth.apiList('questions/notifications');
       } else if (widget.route != '/doctor/profile') {
         if (widget.questionId == null) {
-          questions = await api.questions();
+          questions = await api.questions(
+            unconsultedOnly: moderator && widget.route == '/moderator/queue',
+          );
         } else {
           detail = await api.question(widget.questionId!);
           if (doctor) data = await api.context(widget.questionId!);
@@ -114,23 +115,19 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
       setState(() {
         diseases = catalog;
         rows = questions;
-        final previousRevision = question?['revision'];
         question = detail;
         contextData = data;
         specialists = directory;
         proposals = faq;
         // An attestation belongs to the exact version shown before refresh.
         attested.clear();
-        if (detail?['revision'] != previousRevision) {
-          translationProposal = null;
-          anonymizedReply = false;
-        }
         category = detail?['disease'] as int?;
         if (!specialists.any((s) => s['id'] == specialist)) specialist = null;
         if (resetEditor || !dirty) {
           final draft = data?['draft'] as Map?;
-          reply.text = draft?['text'] as String? ?? '';
-          language = draft?['language'] as String? ?? language;
+          reply.text = detail?['status'] == 'review'
+              ? (draft?['text'] as String? ?? '')
+              : '';
           editorRevision = detail?['revision'] as int?;
           dirty = false;
         }
@@ -179,7 +176,6 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             contextData = null;
             rows = [];
             proposals = [];
-            translationProposal = null;
           }
         });
       }
@@ -233,16 +229,21 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
       child: Text(label),
     ),
   );
-  void open(Map<String, dynamic> row) => Navigator.of(context).pushNamed(
-    patient
-        ? '/patient/validated-answer'
-        : doctor
-        ? (widget.route == '/doctor/context'
-              ? '/doctor/context'
-              : '/doctor/request')
-        : '/moderator/request',
-    arguments: row['id'],
-  );
+  Future<void> open(Map<String, dynamic> row) async {
+    await Navigator.of(context).pushNamed<void>(
+      patient
+          ? '/patient/validated-answer'
+          : doctor
+          ? (widget.route == '/doctor/context'
+                ? '/doctor/context'
+                : '/doctor/request')
+          : '/moderator/request',
+      arguments: row['id'],
+    );
+    if (mounted && moderator && widget.route == '/moderator/queue') {
+      await load();
+    }
+  }
 
   Future<void> download(Map document, String path) async {
     final bytes = await api.auth.apiDownload(path);
@@ -373,7 +374,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
     final visible = rows
         .where(
           (row) =>
-              (filter == 'all' || row['status'] == filter) &&
+              (filter == 'all'
+                  ? row['status'] != 'rejected'
+                  : row['status'] == filter) &&
               (diseaseFilter == null || row['disease'] == diseaseFilter) &&
               matchesSearch(
                 '${row['id']} ${row['text']} ${diseaseName(row['disease'])}',
@@ -472,6 +475,15 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                 rows.any((r) => r['status'] == code))
               ChoiceChip(
                 label: Text(code == 'all' ? tx('Tout') : status(code)),
+                labelStyle: code == 'rejected'
+                    ? const TextStyle(color: AppColors.danger)
+                    : null,
+                backgroundColor: code == 'rejected' ? AppColors.rose : null,
+                selectedColor: code == 'rejected' ? AppColors.rose : null,
+                checkmarkColor: code == 'rejected' ? AppColors.danger : null,
+                side: code == 'rejected'
+                    ? const BorderSide(color: AppColors.danger)
+                    : null,
                 selected: filter == code,
                 onSelected: (_) => setState(() => filter = code),
               ),
@@ -503,6 +515,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                   as String? ??
               '',
           status: status(row['status']),
+          rejected: row['status'] == 'rejected',
           onTap: () => open(row),
         ),
       if (patient)
@@ -514,7 +527,6 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
 
   List<Widget> detail(Map<String, dynamic> q) {
     final id = q['id'] as String;
-    final draft = contextData?['draft'] as Map?;
     final approved = q['approved'] as Map?;
     final terminal = ['rejected', 'answered', 'closed'].contains(q['status']);
     return [
@@ -523,7 +535,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         runSpacing: 8,
         children: [
           MsPill(label: diseaseName(q['disease'])),
-          MsPill(label: status(q['status'])),
+          MsPill(label: status(q['status']), danger: q['status'] == 'rejected'),
         ],
       ),
       const SizedBox(height: 16),
@@ -647,8 +659,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         if (approved != null &&
             approved['revision'] == q['revision'] &&
             ['answered', 'closed'].contains(q['status']) &&
-            q['consent'] == true &&
-            approved['language'] == (isArabic ? 'ar' : 'fr'))
+            q['consent'] == true)
           MsCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -664,15 +675,21 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                   '${tr('Version', 'نسخة')} ${approved['revision']} · ${date(approved['validated_at'])}',
                 ),
                 const SizedBox(height: 12),
-                SelectableText(approved['text'] as String),
+                MessageText(
+                  key: ValueKey((id, approved['revision'], isArabic)),
+                  questionId: id,
+                  original: approved['text'] as String,
+                  revision: approved['revision'] as int,
+                  patient: true,
+                ),
               ],
             ),
           )
         else
           MsInfoCard(
             subtitle: tr(
-              'Aucune réponse validée disponible dans votre langue.',
-              'لا توجد إجابة مصادق عليها بلغتك.',
+              'En attente de la réponse du médecin.',
+              'بانتظار رد الطبيب.',
             ),
           ),
         if (q['status'] == 'clarification' && q['consent'] == true) ...[
@@ -852,12 +869,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
               ],
             ),
           ),
-        MsInfoCard(
-          title: tr('Contexte autorisé', 'المعلومات المسموح بها'),
-          subtitle: tr(
-            'Uniquement les éléments choisis par le patient pour cette demande.',
-            'فقط العناصر التي اختارها المريض لهذا الطلب.',
-          ),
+        Text(
+          tr('Éléments partagés', 'العناصر المشتركة'),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         for (final m in contextData!['dossier_measurements'] as List? ?? [])
           Card(
@@ -901,223 +915,32 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           ),
         if (q['status'] != 'closed') ...[
           const SizedBox(height: 20),
-          Text(
-            tr(
-              'Réponse directe ou traduction relue',
-              'إجابة مباشرة أو ترجمة مراجعة',
-            ),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Text(
-            tr(
-              'L’IA reste facultative. Aucun brouillon n’est visible au patient avant votre validation.',
-              'الذكاء الاصطناعي اختياري. لا يرى المريض أي مسودة قبل مصادقتك.',
-            ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            key: ValueKey(language),
-            initialValue: language,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: tr('Langue de la réponse', 'لغة الإجابة'),
-            ),
-            items: const [
-              DropdownMenuItem(value: 'fr', child: Text('Français')),
-              DropdownMenuItem(value: 'ar', child: Text('العربية')),
-            ],
-            onChanged: busy
-                ? null
-                : (v) => setState(() {
-                    language = v!;
-                    dirty = true;
-                  }),
-          ),
-          const SizedBox(height: 16),
           TextField(
             controller: reply,
-            minLines: 5,
-            maxLines: 14,
+            minLines: 1,
+            maxLines: 5,
             maxLength: 12000,
             enabled: !busy,
-            onChanged: (_) => dirty = true,
-            decoration: InputDecoration(
-              labelText: tr('Nouvelle version à relire', 'نسخة جديدة للمراجعة'),
-            ),
+            onChanged: (_) => setState(() => dirty = true),
+            decoration: InputDecoration(labelText: tr('Votre réponse', 'ردك')),
           ),
           if (dirty && editorRevision != q['revision'])
-            MsInfoCard(
-              subtitle: tr(
-                'La version du serveur a changé. Copiez votre texte avant de recharger la version enregistrée.',
-                'تغيرت نسخة الخادم. انسخ نصك قبل إعادة تحميل النسخة المحفوظة.',
-              ),
-            ),
-          TextButton(
-            onPressed: busy
-                ? null
-                : () async {
-                    if (dirty) {
-                      final discard = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: Text(
-                            tr(
-                              'Abandonner les modifications ?',
-                              'تجاهل التعديلات؟',
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, false),
-                              child: Text(tx('Annuler')),
-                            ),
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: Text(tr('Recharger', 'إعادة التحميل')),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (discard != true || !mounted) return;
-                    }
-                    await load(resetEditor: true);
-                  },
-            child: Text(
-              tr(
-                'Recharger la version enregistrée',
-                'إعادة تحميل النسخة المحفوظة',
-              ),
-            ),
-          ),
-          if (contextData!['ai_available'] == true &&
-              contextData!['ai_assistance_consent'] == true) ...[
-            CheckboxListTile(
-              value: anonymizedReply,
-              onChanged: busy
-                  ? null
-                  : (v) => setState(() => anonymizedReply = v!),
-              title: Text(
-                tr(
-                  'J’ai anonymisé le texte avant son envoi au service IA.',
-                  'أزلت البيانات الشخصية من النص قبل إرساله لخدمة الذكاء الاصطناعي.',
-                ),
-              ),
-            ),
-            if (anonymizedReply)
-              action(
-                tr(
-                  'Proposer une traduction dans la langue sélectionnée (IA)',
-                  'اقتراح ترجمة إلى اللغة المحددة بالذكاء الاصطناعي',
-                ),
-                () async {
-                  final result = await api.auth.api(
-                    'questions/$id/translate',
-                    body: {
-                      'text': reply.text.trim(),
-                      'language': language,
-                      'anonymized': true,
-                    },
-                    timeout: const Duration(seconds: 30),
-                  );
-                  if (mounted) {
-                    setState(() {
-                      translationProposal = result['text'] as String;
-                      translationLanguage = result['language'] as String;
-                    });
-                  }
-                },
-              ),
-          ] else
-            MsInfoCard(
-              subtitle: tr(
-                'Assistance IA indisponible ou non autorisée. La réponse directe et la traduction manuelle restent disponibles.',
-                'مساعدة الذكاء الاصطناعي غير متاحة أو غير مأذون بها. تبقى الإجابة المباشرة والترجمة اليدوية متاحتين.',
-              ),
-            ),
-          if (translationProposal != null)
-            MsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr(
-                      'Proposition IA — non validée',
-                      'اقتراح ذكاء اصطناعي — غير مصادق عليه',
-                    ),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  SelectableText(translationProposal!),
-                  TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => setState(() {
-                            reply.text = translationProposal!;
-                            language = translationLanguage!;
-                            dirty = true;
-                            translationProposal = null;
-                            anonymizedReply = false;
-                          }),
-                    child: Text(
-                      tr(
-                        'Utiliser dans l’éditeur pour correction',
-                        'استخدامه في المحرر للتصحيح',
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: busy
-                        ? null
-                        : () => setState(() => translationProposal = null),
-                    child: Text(tr('Rejeter la proposition', 'رفض الاقتراح')),
-                  ),
-                ],
-              ),
+            TextButton(
+              onPressed: () => load(resetEditor: true),
+              child: Text(tr('Recharger la réponse', 'إعادة تحميل الرد')),
             ),
           action(
-            tr('Enregistrer une nouvelle version', 'حفظ نسخة جديدة'),
+            tr('Envoyer', 'إرسال'),
             () async {
-              await transition(id, 'draft', {
+              await api.transition(id, 'send-answer', {
                 'text': reply.text.trim(),
-                'language': language,
+                'expected_revision': editorRevision,
               });
             },
+            enabled:
+                reply.text.trim().isNotEmpty && editorRevision == q['revision'],
             resetEditor: true,
           ),
-          if (draft != null) ...[
-            MsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${tr('Version exacte', 'النسخة الدقيقة')} ${draft['revision']} · ${draft['language']}',
-                  ),
-                  const SizedBox(height: 12),
-                  SelectableText(draft['text'] as String),
-                ],
-              ),
-            ),
-            if (q['status'] == 'review')
-              action(
-                tr(
-                  'Valider le texte exact et transmettre au patient',
-                  'المصادقة على النص الدقيق وإرساله للمريض',
-                ),
-                () async {
-                  if (reply.text.trim() != draft['text'] ||
-                      language != draft['language']) {
-                    throw AuthFailure(
-                      'Enregistrez les modifications avant de valider.',
-                      'احفظ التعديلات قبل المصادقة.',
-                    );
-                  }
-                  await transition(id, 'validate', {
-                    'revision': draft['revision'],
-                    'text': draft['text'],
-                  });
-                },
-              ),
-          ],
         ],
       ],
       const SizedBox(height: 20),
@@ -1241,7 +1064,6 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           : doctor
           ? tr('Demandes attribuées', 'الطلبات المعينة')
           : tr('File de modération', 'قائمة الإشراف'),
-      subtitle: tr('Connecté à votre compte', 'متصل بحسابك'),
       showBack: widget.questionId != null,
       navKind: patient
           ? NavKind.patient

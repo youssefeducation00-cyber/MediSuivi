@@ -71,7 +71,7 @@ void main() {
         const MaterialApp(home: ReferenceLibraryScreen()),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Aucune validation médicale'), findsOneWidget);
+      expect(find.textContaining('en attente de révision médicale'), findsOneWidget);
       await tester.tap(find.text('What is Asthma?'));
       await tester.pumpAndSettle();
       expect(find.text('Original archival text.'), findsOneWidget);
@@ -79,7 +79,7 @@ void main() {
         find.textContaining('https://www.nhlbi.nih.gov/health/asthma'),
         findsOneWidget,
       );
-      expect(find.text('À vérifier — non publié aux patients'), findsOneWidget);
+      expect(find.text('Révision médicale en attente'), findsOneWidget);
       expect(find.textContaining('pinned-revision'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Suivant'),
@@ -98,7 +98,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'unknown');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Aucun résultat'), findsOneWidget);
+      expect(find.text('Aucune fiche trouvée pour ces critères.'), findsOneWidget);
       expect(requests.last.url.queryParameters['page'], '1');
       await tester.tap(find.byTooltip('Effacer la recherche'));
       await tester.pump(const Duration(milliseconds: 400));

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import 'api_configuration.dart';
+
 class AuthFailure implements Exception {
   const AuthFailure(this.fr, this.ar, [this.status]);
   final String fr, ar;
@@ -28,12 +30,13 @@ class AuthService {
     'DEMO_MODE',
     defaultValue: false,
   );
-  static String get configuredUrl =>
-      const String.fromEnvironment('API_BASE_URL', defaultValue: '').isNotEmpty
-      ? const String.fromEnvironment('API_BASE_URL')
-      : (!kIsWeb && defaultTargetPlatform == TargetPlatform.android
-            ? 'http://10.0.2.2:8000/api/v1/'
-            : 'http://127.0.0.1:8000/api/v1/');
+  static String get configuredUrl => resolveApiUrl(
+    override: const String.fromEnvironment('API_BASE_URL'),
+    web: kIsWeb,
+    release: kReleaseMode,
+    android: defaultTargetPlatform == TargetPlatform.android,
+    page: Uri.base,
+  );
   static const storageKey = 'medisuivi.auth.v1';
   String get tokenKey => '$storageKey:${Uri.encodeComponent(baseUrl)}';
   final http.Client _client;
@@ -98,9 +101,7 @@ class AuthService {
     Duration timeout = const Duration(seconds: 15),
   }) async {
     final root = Uri.parse(baseUrl.endsWith('/') ? baseUrl : '$baseUrl/');
-    if (!root.hasAuthority ||
-        root.userInfo.isNotEmpty ||
-        (root.scheme != 'https' && (kReleaseMode || root.scheme != 'http'))) {
+    if (!validApiRoot(root, release: kReleaseMode)) {
       throw const AuthFailure(
         'Adresse API invalide. HTTPS est requis en production.',
         'عنوان الخادم غير صالح. يلزم HTTPS في النسخة المنشورة.',

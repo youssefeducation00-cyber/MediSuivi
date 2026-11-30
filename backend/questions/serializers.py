@@ -166,8 +166,29 @@ class PrivateMessageSerializer(PrivateMessageInput):
 
 
 class PrivateMessagePage(serializers.Serializer):
+    answer = AnswerSerializer(read_only=True)
     count = serializers.IntegerField()
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
     read_only = serializers.BooleanField()
     results = PrivateMessageSerializer(many=True)
+
+class MessageTranslationInput(serializers.Serializer):
+    message_id = serializers.IntegerField(min_value=1, required=False)
+    revision = serializers.IntegerField(min_value=0, required=False)
+    language = serializers.ChoiceField(choices=['fr', 'ar'])
+
+    def validate(self, attrs):
+        if ('message_id' in attrs) == ('revision' in attrs):
+            raise serializers.ValidationError('Indiquez un message ou une version de réponse.')
+        return attrs
+
+
+class MessageTranslationOutput(serializers.Serializer):
+    text = serializers.CharField(allow_blank=True)
+    language = serializers.ChoiceField(choices=['fr', 'ar'])
+
+
+class SendAnswerInput(serializers.Serializer):
+    expected_revision = serializers.IntegerField(min_value=0)
+    text = serializers.CharField(max_length=12000)

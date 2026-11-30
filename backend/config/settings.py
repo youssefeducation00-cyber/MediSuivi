@@ -33,7 +33,10 @@ DATABASES['default']['CONN_MAX_AGE'] = 60
 DATABASES['default']['CONN_HEALTH_CHECKS'] = True
 DATABASES['default'].setdefault('OPTIONS', {})['connect_timeout'] = env.int('DATABASE_CONNECT_TIMEOUT', default=5)
 if env.bool('DATABASE_SSL_REQUIRE', default=not DEBUG):
-    DATABASES['default'].setdefault('OPTIONS', {})['sslmode'] = 'require'
+    DATABASES['default']['OPTIONS']['sslmode'] = env(
+        'DATABASE_SSL_MODE', default='require' if DEBUG else 'verify-full')
+    if env('DATABASE_SSL_ROOT_CERT', default=''):
+        DATABASES['default']['OPTIONS']['sslrootcert'] = env('DATABASE_SSL_ROOT_CERT')
 AUTH_USER_MODEL = 'accounts.User'
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
@@ -47,7 +50,8 @@ TIME_ZONE = 'Africa/Casablanca'
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = 'static/'
-MEDIA_ROOT = BASE_DIR / 'private_media'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+MEDIA_ROOT = Path(env('MEDISUIVI_MEDIA_ROOT', default=str(BASE_DIR / 'private_media')))
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[])
 # Flutter chooses a new web port on a plain `flutter run`. Keep this exception
@@ -69,6 +73,11 @@ REST_FRAMEWORK = {
 }
 MEDISUIVI_AI_API_KEY = env('MEDISUIVI_AI_API_KEY', default='')
 MEDISUIVI_AI_MODEL = env('MEDISUIVI_AI_MODEL', default='')
+MEDISUIVI_AI_PROVIDER = env('MEDISUIVI_AI_PROVIDER', default='openai')
+GEMINI_API_KEY = env('GEMINI_API_KEY', default='')
+GEMINI_MODEL = env('GEMINI_MODEL', default='gemini-3.5-flash-lite')
+CLAMAV_HOST = env('CLAMAV_HOST', default='')
+CLAMAV_PORT = env.int('CLAMAV_PORT', default=3310)
 SIMPLE_JWT = {'ACCESS_TOKEN_LIFETIME': timedelta(minutes=10), 'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
               'ROTATE_REFRESH_TOKENS': True, 'BLACKLIST_AFTER_ROTATION': True,
               'CHECK_REVOKE_TOKEN': True}
@@ -83,8 +92,10 @@ EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.smtp.Ema
 EMAIL_HOST = env('EMAIL_HOST', default='')
 EMAIL_PORT = env.int('EMAIL_PORT', default=587)
 EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
+EMAIL_USE_SSL = env.bool('EMAIL_USE_SSL', default=False)
 EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')
+EMAIL_TIMEOUT = 15
 DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', default='')
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SESSION_COOKIE_SECURE = not DEBUG

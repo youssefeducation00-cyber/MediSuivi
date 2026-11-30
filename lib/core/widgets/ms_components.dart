@@ -50,17 +50,27 @@ class MsCard extends StatelessWidget {
 }
 
 class MsPill extends StatelessWidget {
-  const MsPill({super.key, required this.label, this.filled = false});
+  const MsPill({
+    super.key,
+    required this.label,
+    this.filled = false,
+    this.danger = false,
+  });
 
   final String label;
   final bool filled;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
-        color: filled ? AppColors.primary : AppColors.primarySoft,
+        color: danger
+            ? AppColors.rose
+            : filled
+            ? AppColors.primary
+            : AppColors.primarySoft,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
@@ -68,7 +78,11 @@ class MsPill extends StatelessWidget {
         style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: filled ? Colors.white : AppColors.primary,
+          color: danger
+              ? AppColors.danger
+              : filled
+              ? Colors.white
+              : AppColors.primary,
         ),
       ),
     );

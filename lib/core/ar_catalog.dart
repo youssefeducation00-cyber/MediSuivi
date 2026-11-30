@@ -1,11 +1,14 @@
 /// Arabic interface copy. User-authored and validated medical content is never
 /// machine-translated by this catalogue.
 const arabicCatalog = <String, String>{
+  'Informations du document': 'معلومات الوثيقة',
+  'Votre réponse': 'ردّك',
+  'Envoyer': 'إرسال',
+  'Répondre': 'الرد',
   'Loi 09-08 et données personnelles': 'القانون 09-08 والبيانات الشخصية',
   'En connaître plus': 'معرفة المزيد',
 
   'Votre dossier, vos mesures, traitements, rappels et documents sont enregistrés dans votre compte. Seuls les éléments choisis sont joints à une demande. L’accès à la caméra est demandé au moment de prendre une photo.': 'يتم حفظ ملفك وقياساتك وعلاجاتك وتذكيراتك ووثائقك في حسابك. لا تُرفق بالطلب إلا العناصر التي تختارها. يُطلب إذن الكاميرا عند التقاط صورة.',
-  'Option facultative et indépendante. Lorsqu’un service IA est configuré, seule une traduction du texte anonymisé choisi par le médecin peut être proposée, avec un consentement distinct. Le médecin valide la version exacte avant toute réponse.': 'خيار مستقل واختياري. عند تهيئة خدمة ذكاء اصطناعي يمكن اقتراح ترجمة فقط للنص المجهول الهوية الذي يختاره الطبيب وبموافقة منفصلة. يصادق الطبيب على النسخة الدقيقة قبل أي إجابة.',
 
   'Informations enregistrées dans votre compte.': 'معلومات محفوظة في حسابك.',
   'Le profil, les maladies et les antécédents sont enregistrés dans votre compte. Les mesures, traitements, rappels et photos restent sur cet appareil. L’accès à la caméra est demandé au moment de prendre une photo.': 'يتم حفظ الملف الشخصي والأمراض والسوابق الطبية في حسابك. تبقى القياسات والعلاجات والتذكيرات والصور على هذا الجهاز. يُطلب الوصول إلى الكاميرا عند التقاط صورة.',
@@ -59,11 +62,9 @@ const arabicCatalog = <String, String>{
   'Impossible d’enregistrer la photo. Réessayez.':
       'تعذر حفظ الصورة. أعد المحاولة.',
   'Photo illisible.': 'تعذر عرض الصورة.',
-  'Tous les choix sont désactivés par défaut. Vous pouvez terminer sans autoriser le partage ni l’IA. Ces préférences ne déclenchent aucun envoi.': 'جميع الاختيارات معطلة افتراضياً. يمكنك الإنهاء دون السماح بالمشاركة أو الذكاء الاصطناعي. لا تؤدي هذه التفضيلات إلى إرسال أي بيانات.',
   'Le dossier médical et les photos restent sur cet appareil pour le moment. La synchronisation médicale avec le serveur n’est pas active. L’accès à la caméra est demandé uniquement au moment de prendre une photo.': 'يبقى الملف الطبي والصور على هذا الجهاز حالياً. مزامنة البيانات الطبية مع الخادم غير مفعلة. يُطلب إذن الكاميرا فقط عند التقاط صورة.',
   'Autoriser le principe du partage lors d’une demande. Le spécialiste doit être affecté à votre demande ; il n’a pas accès à tout votre dossier. Le consentement est demandé à nouveau avant l’envoi.': 'السماح بمبدأ المشاركة عند تقديم طلب. يجب تعيين المختص لطلبك ولا يمكنه الوصول إلى ملفك بالكامل. تُطلب موافقتك مجدداً قبل الإرسال.',
   'Aucun document n’est partagé automatiquement. Vous choisissez les ordonnances, analyses ou comptes rendus utiles pour chaque demande. Prendre une photo ne vaut pas autorisation de la partager.': 'لا تتم مشاركة أي وثيقة تلقائياً. تختار الوصفات والتحاليل والتقارير لكل طلب. التقاط صورة لا يعني الموافقة على مشاركتها.',
-  'Option facultative et indépendante. Aucun fournisseur IA n’est actuellement connecté : aucun document ni donnée médicale n’est envoyé à une IA. Vous gardez la validation des informations.': 'خيار مستقل واختياري. لا توجد خدمة ذكاء اصطناعي متصلة حالياً ولا يتم إرسال أي وثيقة أو بيانات طبية إليها. تبقى المصادقة على المعلومات بيدك.',
   'Précisez le type de diabète': 'حدد نوع السكري',
   'Antécédents familiaux': 'التاريخ المرضي العائلي',
   'Maladies dans la famille et liens de parenté':
@@ -178,8 +179,6 @@ const arabicCatalog = <String, String>{
   'Modifier': 'تعديل',
   '＋ Ajouter un traitement': '＋ إضافة علاج',
   'Scanner une ordonnance': 'مسح وصفة طبية',
-  'L’IA peut préremplir les médicaments, sous votre validation.':
-      'يمكن للذكاء الاصطناعي اقتراح أسماء الأدوية بعد تأكيدك.',
   'Sécurité': 'الأمان',
   'MediSuivi ne modifie jamais une dose prescrite.':
       'لا يغيّر MediSuivi الجرعات الموصوفة أبداً.',
@@ -197,7 +196,6 @@ const arabicCatalog = <String, String>{
   'Ajoutez un document maintenant ou plus tard.': 'أضف وثيقة الآن أو لاحقاً.',
   'Ordonnance, analyse ou compte rendu': 'وصفة طبية أو تحليل أو تقرير',
   'PDF ou photo': 'PDF أو صورة',
-  'Extraction assistée par IA': 'استخراج بمساعدة الذكاء الاصطناعي',
   'Les informations détectées sont proposées, jamais enregistrées sans votre validation.':
       'المعلومات المستخرجة مقترحات ولا تحفظ دون تأكيدك.',
   'Je le ferai plus tard': 'سأفعل ذلك لاحقاً',
@@ -211,9 +209,6 @@ const arabicCatalog = <String, String>{
   'Documents médicaux': 'الوثائق الطبية',
   'Partagés seulement si vous les sélectionnez.':
       'لا تشارك إلا الوثائق التي تختارها.',
-  'Assistance IA': 'مساعدة الذكاء الاصطناعي',
-  'L’IA aide à préparer, elle ne remplace pas le médecin.':
-      'يساعد الذكاء الاصطناعي في التحضير ولا يحل محل الطبيب.',
   'Accepter et terminer': 'الموافقة والإنهاء',
   'Votre dossier est prêt': 'ملفك جاهز',
   'Vous pouvez utiliser MediSuivi dès maintenant et compléter votre dossier à votre rythme.':
@@ -266,7 +261,6 @@ const arabicCatalog = <String, String>{
   'Mesure de tension': 'قياس ضغط الدم',
   'Traitement prescrit': 'العلاج الموصوف',
   'Mes suivis': 'متابعاتي',
-  'Discuter avec mon assistant IA': 'التحدث مع مساعد الأسئلة',
   'Comprendre l’application et poser une question générale':
       'إعداد سؤال للطبيب المختص ومتابعة الطلب',
   'Dernière mesure': 'آخر قياس',
@@ -351,7 +345,6 @@ const arabicCatalog = <String, String>{
       'تحقق من المعلومات المستخرجة قبل حفظها.',
   'Vérifier le document': 'التحقق من الوثيقة',
   'photo': 'صورة',
-  'Informations proposées par l’IA': 'معلومات مقترحة من الذكاء الاصطناعي',
   'Vérifiez chaque champ avant d’enregistrer.': 'تحقق من كل خانة قبل الحفظ.',
   'Type de document': 'نوع الوثيقة',
   '✓ Vérifié': '✓ تم التحقق',
@@ -390,8 +383,6 @@ const arabicCatalog = <String, String>{
   '○ Répondue': '○ تمت الإجابة',
   'En attente': 'قيد الانتظار',
   'Traçabilité': 'التتبع',
-  'Le brouillon IA reste invisible. Chaque changement de statut est horodaté.':
-      'تبقى مسودة الذكاء الاصطناعي مخفية. يسجل تاريخ ووقت كل تغيير للحالة.',
   'Voir une réponse validée (démo)': 'عرض إجابة مصادق عليها (عرض تجريبي)',
   'Question Q-1842': 'السؤال Q-1842',
   '✓ Validée par Dr A. El Mansouri': '✓ صادق عليها د. أ. المنصوري',
@@ -475,13 +466,9 @@ const arabicCatalog = <String, String>{
   'La demande porte sur une modification de traitement, hors du périmètre de la messagerie.':
       'يتعلق الطلب بتعديل علاج وهو خارج نطاق المراسلة.',
   'Reformuler ma question': 'إعادة صياغة سؤالي',
-  'L’IA est temporairement indisponible': 'الذكاء الاصطناعي غير متاح مؤقتاً',
-  'La réponse médicale reste possible : le médecin peut rédiger directement sans utiliser le module IA.':
-      'يمكن للطبيب كتابة الإجابة مباشرة دون استخدام الذكاء الاصطناعي.',
   'Service médical disponible': 'الخدمة الطبية متاحة',
   'Aucune demande n’est bloquée par cette panne.':
       'لا يمنع هذا العطل معالجة الطلبات.',
-  'Continuer sans IA': 'المتابعة دون الذكاء الاصطناعي',
   'L’import du document a échoué': 'فشل استيراد الوثيقة',
   'Le fichier n’a pas été ajouté au dossier. Vérifiez votre connexion Internet, puis réessayez l’importation.':
       'لم يضف الملف إلى الملف الطبي. تحقق من الملف ثم أعد محاولة الاستيراد.',
@@ -539,8 +526,6 @@ const arabicCatalog = <String, String>{
       'وضع تجريبي: لا يوجد تسجيل دخول أو تحقق حقيقي.',
   'La capture par caméra n’est pas intégrée. Importez une photo depuis vos fichiers.':
       'التقاط الصور بالكاميرا غير متاح بعد. استورد صورة من ملفاتك.',
-  'Document référencé localement. Aucune extraction IA effectuée.':
-      'تم حفظ مرجع الوثيقة محلياً دون استخراج بالذكاء الاصطناعي.',
   'Impossible de sélectionner le fichier.': 'تعذر اختيار الملف.',
   'Envoi indisponible : aucun serveur médical authentifié n’est connecté.':
       'الإرسال غير متاح: لا يوجد خادم طبي متصل ومتحقق منه.',
@@ -626,7 +611,6 @@ const arabicCatalog = <String, String>{
       'ارتفع سكر الدم لدي منذ يومين. هل يلزم إرسال معلومات أخرى؟',
   'Voir le contexte autorisé': 'عرض المعلومات المسموح بها',
   'Répondre directement': 'الإجابة مباشرة',
-  'Utiliser un brouillon IA': 'استخدام مسودة الذكاء الاصطناعي',
   'Contexte médical autorisé': 'المعلومات الطبية المسموح بها',
   'uniquement les données nécessaires': 'المعلومات الضرورية فقط',
   'Consentement actif pour cette demande': 'الموافقة مفعلة لهذا الطلب',
@@ -645,7 +629,6 @@ const arabicCatalog = <String, String>{
   'Principe de minimisation': 'مبدأ تقليل البيانات',
   'N’ouvrez que ce qui est utile à cette demande.':
       'اطلع فقط على ما يلزم لهذا الطلب.',
-  'Brouillon IA': 'مسودة الذكاء الاصطناعي',
   'Facultatif': 'اختياري',
   'invisible au patient': 'مخفي عن المريض',
   'Le patient ne voit pas ce brouillon.': 'لا يرى المريض هذه المسودة.',
@@ -662,10 +645,7 @@ const arabicCatalog = <String, String>{
   'Corriger': 'تصحيح',
   'Rejeter': 'رفض',
   'Rédiger une réponse': 'كتابة إجابة',
-  'Sans utiliser l’IA': 'دون استخدام الذكاء الاصطناعي',
   'Mode réponse directe': 'وضع الإجابة المباشرة',
-  'Le service reste disponible même si l’IA est indisponible.':
-      'تبقى الخدمة متاحة حتى إذا تعذر استخدام الذكاء الاصطناعي.',
   'Réponse médicale': 'الإجابة الطبية',
   'Vos mesures récentes diffèrent de votre moyenne habituelle. Continuez le plan de suivi déjà défini et notez le contexte des repas. Si de nouveaux symptômes apparaissent, contactez votre équipe de soins.': 'تختلف قياساتك الحديثة عن معدلك المعتاد. تابع خطة المتابعة المحددة مسبقاً وسجل سياق الوجبات. تواصل مع فريق الرعاية عند ظهور أعراض جديدة.',
   'Outils': 'الأدوات',
@@ -679,8 +659,6 @@ const arabicCatalog = <String, String>{
   'Réponse au patient': 'الإجابة للمريض',
   'Version finale': 'النسخة النهائية',
   'Traduction arabe': 'الترجمة العربية',
-  'Une traduction peut être proposée par l’IA, mais elle doit être relue.':
-      'يمكن للذكاء الاصطناعي اقتراح ترجمة، لكنها تحتاج إلى مراجعة.',
   'Option FAQ': 'خيار الأسئلة الشائعة',
   'Proposer une version anonymisée pour la FAQ. Publication après validation séparée.': 'اقتراح نسخة دون بيانات شخصية للأسئلة الشائعة. يتم النشر بعد مصادقة منفصلة.',
   'Valider et envoyer': 'المصادقة والإرسال',

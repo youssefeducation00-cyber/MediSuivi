@@ -1,3 +1,6 @@
+import os
+from unittest import skipUnless
+from unittest.mock import patch
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -69,3 +72,74 @@ class PrivateConversationTests(APITestCase):
         for user in (self.patient, self.doctor):
             self.client.force_authenticate(user)
             self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_one_step_answer_is_exact_and_stale_send_cannot_replace_it(self):
+        self.question.status = 'assigned'
+        self.question.save()
+        self.client.force_authenticate(self.doctor)
+        path = f'/api/v1/questions/{self.question.pk}/send-answer/'
+        data = {'expected_revision': 1, 'text': 'مرحبا بكم'}
+        sent = self.client.post(path, data, format='json')
+        self.assertEqual(sent.status_code, 200, sent.data)
+        self.assertEqual(sent.data['approved']['language'], 'ar')
+        self.assertEqual(sent.data['approved']['text'], data['text'])
+        self.assertEqual(self.client.post(path, data, format='json').status_code, 400)
+        self.client.force_authenticate(self.patient)
+        self.assertEqual(self.client.post(path, data, format='json').status_code, 403)
+
+    @patch('questions.views.translate_message', return_value='موعد')
+    def test_translation_is_scoped_to_participants_and_cached_per_version(self, translate):
+        self.question.text = 'متى موعدي؟'
+        self.question.save(update_fields=['text'])
+        self.validate()
+        path = f'/api/v1/questions/{self.question.pk}/message-translation/'
+        data = {'revision': 1, 'language': 'ar'}
+        for outsider in [self.other, self.moderator, self.other_doctor]:
+            self.client.force_authenticate(outsider)
+            self.assertIn(self.client.post(path, data, format='json').status_code, [403, 404])
+        translate.assert_not_called()
+        self.client.force_authenticate(self.patient)
+        for _ in range(2):
+            self.assertEqual(self.client.post(path, data, format='json').data['text'], 'موعد')
+        translate.assert_called_once()
+        self.question.consent = False
+        self.question.save()
+        self.assertEqual(self.client.post(path, data, format='json').status_code, 404)
+
+    @patch('questions.views.translate_message', return_value='Message traduit')
+    def test_patient_message_translated_for_doctor_before_delivery(self, translate):
+        self.validate()
+        self.client.force_authenticate(self.patient)
+        response = self.client.post(self.url, {'text': 'غدا'}, format='json')
+        self.assertEqual(response.status_code, 201)
+        translate.assert_called_once_with('غدا', 'fr')
+        self.client.force_authenticate(self.doctor)
+        path = f'/api/v1/questions/{self.question.pk}/message-translation/'
+        self.assertEqual(self.client.post(path, {'message_id': response.data['id'], 'language': 'ar'},
+                                         format='json').data['text'], 'Message traduit')
+        translate.assert_called_once()
+
+    @skipUnless(os.environ.get('RUN_LOCAL_TRANSLATION') == '1', 'Requires installed translation models')
+    def test_local_models_round_trip_across_both_accounts(self):
+        self.question.status = 'assigned'
+        self.question.text = 'متى موعدي؟'
+        self.question.save()
+        base = f'/api/v1/questions/{self.question.pk}/'
+        original = 'Bonjour, votre rendez-vous est jeudi.'
+        self.client.force_authenticate(self.doctor)
+        sent = self.client.post(base + 'send-answer/', {'expected_revision': 1, 'text': original}, format='json')
+        self.assertEqual(sent.status_code, 200, sent.data)
+        self.client.force_authenticate(self.patient)
+        path = base + 'message-translation/'
+        arabic = self.client.post(path, {'revision': sent.data['revision'], 'language': 'fr'}, format='json')
+        self.assertEqual(arabic.data['language'], 'ar')
+        self.assertIn('خميس', arabic.data['text'])
+        self.assertEqual(self.client.get(self.url).data['answer']['text'], original)
+        reply = 'شكرا، سأحضر يوم الخميس.'
+        message = self.client.post(self.url, {'text': reply}, format='json')
+        self.assertEqual(message.status_code, 201, message.data)
+        self.client.force_authenticate(self.doctor)
+        french = self.client.post(path, {'message_id': message.data['id'], 'language': 'ar'}, format='json')
+        self.assertEqual(french.data['language'], 'fr')
+        self.assertIn('jeudi', french.data['text'].lower())
+        self.assertEqual(self.client.get(self.url).data['results'][0]['text'], reply)

@@ -392,8 +392,8 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
       if (mounted) {
         message(
           tr(
-            'Si le compte existe, un code sera envoyé. En local, consultez le terminal Django.',
-            'إذا كان الحساب موجوداً فسيتم إرسال رمز. محلياً، راجع طرفية Django.',
+            'Si le compte existe, un code sera envoyé.',
+            'إذا كان الحساب موجوداً فسيتم إرسال رمز.',
           ),
         );
       }
@@ -738,7 +738,7 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         if (mounted) Navigator.of(context).pushNamed('/doctor/reply');
       } else {
         message(
-          'Service non connecté : cette fonction nécessite une intégration serveur ou appareil.',
+          'Service temporairement indisponible.',
         );
       }
     } on AuthFailure catch (error) {
@@ -1784,14 +1784,9 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
                                 'Pour les informations choisies dans une demande.',
                                 'للمعلومات المختارة ضمن طلب.',
                               )
-                            : item.title == 'Documents médicaux'
-                            ? tr(
+                            : tr(
                                 'Choisir les documents avant tout partage.',
                                 'اختيار الوثائق قبل أي مشاركة.',
-                              )
-                            : tr(
-                                'Facultatif. Aucun service IA connecté.',
-                                'اختياري. لا توجد خدمة ذكاء اصطناعي متصلة.',
                               ),
                       ),
                       value:

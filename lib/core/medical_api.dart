@@ -64,7 +64,12 @@ class MedicalApi {
     );
   }
 
-  Future<List<Map<String, dynamic>>> questions() => auth.apiList('questions');
+  Future<List<Map<String, dynamic>>> questions({
+    bool unconsultedOnly = false,
+  }) => auth.apiList(
+    'questions',
+    query: unconsultedOnly ? {'queue': 'unread'} : null,
+  );
   Future<Map<String, dynamic>> question(String id) => auth.api('questions/$id');
   Future<Map<String, dynamic>> context(String id) =>
       auth.api('questions/$id/context');

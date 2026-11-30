@@ -6,3 +6,5 @@ django-environ>=0.12,<0.13
 django-cors-headers>=4.7,<5
 drf-spectacular>=0.28,<1
 cryptography>=48,<49
+ctranslate2==4.9.1
+sentencepiece==0.2.3

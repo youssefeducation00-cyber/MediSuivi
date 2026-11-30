@@ -33,6 +33,12 @@ class DossierWriteSerializer(DossierRevisionSerializer):
             raise serializers.ValidationError('Collection invalide.')
         if len(json.dumps(value).encode('utf-8')) > 24 * 1024 * 1024:
             raise serializers.ValidationError('Documents trop volumineux. Réduisez la taille des images.')
+        # Apply the same type/signature/scanner checks to embedded documents as
+        # multipart uploads. Historical name-only references remain readable.
+        from questions.dossier_submission import document_content
+        for row in value.get('documents', []):
+            if row.get('fileBase64') is not None or row.get('imageBase64') is not None:
+                document_content(row)
         return value
 
     def validate(self, attrs):

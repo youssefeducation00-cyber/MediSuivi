@@ -1,0 +1,11 @@
+.env
+.env.*
+.venv
+.tools
+.local
+private_media
+staticfiles
+__pycache__
+**/__pycache__
+*.pyc
+*.log

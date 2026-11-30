@@ -1656,6 +1656,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/FAQSource'
           description: ''
+  /api/v1/questions/{id}/message-translation/:
+    post:
+      operationId: v1_questions_message_translation_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this question.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageTranslationInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/MessageTranslationInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/MessageTranslationInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageTranslationOutput'
+          description: ''
   /api/v1/questions/{id}/moderate/:
     post:
       operationId: v1_questions_moderate_create
@@ -1762,6 +1796,40 @@ paths:
         required: true
       tags:
       - v1
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+          description: ''
+  /api/v1/questions/{id}/send-answer/:
+    post:
+      operationId: v1_questions_send_answer_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: A UUID string identifying this question.
+        required: true
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendAnswerInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SendAnswerInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SendAnswerInput'
+        required: true
       security:
       - jwtAuth: []
       responses:
@@ -1979,8 +2047,11 @@ paths:
         name: language
         schema:
           type: string
+          enum:
+          - ar
+          - en
+          - fr
           default: en
-          enum: [ar, en, fr]
         description: Return references available in the requested language.
       - name: ordering
         required: false
@@ -2016,19 +2087,22 @@ paths:
       operationId: v1_reference_library_retrieve
       description: Read-only access to MedQuAD references and available translations.
       parameters:
-      - in: query
-        name: language
-        schema:
-          type: string
-          default: en
-          enum: [ar, en, fr]
-        description: Return references available in the requested language.
       - in: path
         name: id
         schema:
           type: integer
         description: A unique integer value identifying this imported faq.
         required: true
+      - in: query
+        name: language
+        schema:
+          type: string
+          enum:
+          - ar
+          - en
+          - fr
+          default: en
+        description: Return references available in the requested language.
       tags:
       - v1
       security:
@@ -3010,6 +3084,29 @@ components:
       required:
       - challenge_id
       - detail
+    MessageTranslationInput:
+      type: object
+      properties:
+        message_id:
+          type: integer
+          minimum: 1
+        revision:
+          type: integer
+          minimum: 0
+        language:
+          $ref: '#/components/schemas/LanguageCodeEnum'
+      required:
+      - language
+    MessageTranslationOutput:
+      type: object
+      properties:
+        text:
+          type: string
+        language:
+          $ref: '#/components/schemas/LanguageCodeEnum'
+      required:
+      - language
+      - text
     Moderate:
       type: object
       properties:
@@ -3708,6 +3805,10 @@ components:
     PrivateMessagePage:
       type: object
       properties:
+        answer:
+          allOf:
+          - $ref: '#/components/schemas/Answer'
+          readOnly: true
         count:
           type: integer
         next:
@@ -3725,6 +3826,7 @@ components:
           items:
             $ref: '#/components/schemas/PrivateMessage'
       required:
+      - answer
       - count
       - next
       - previous
@@ -4037,6 +4139,18 @@ components:
         * `patient` - Patient
         * `specialist` - Spécialiste
         * `moderator` - Modérateur
+    SendAnswerInput:
+      type: object
+      properties:
+        expected_revision:
+          type: integer
+          minimum: 0
+        text:
+          type: string
+          maxLength: 12000
+      required:
+      - expected_revision
+      - text
     SenderRoleEnum:
       enum:
       - patient

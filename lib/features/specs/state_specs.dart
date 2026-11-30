@@ -85,20 +85,11 @@ final stateSpecs = <ScreenSpec>[
     ],
   ),
   ScreenSpec(
-    figmaName: 'S06 • IA indisponible — modern',
+    figmaName: 'Réponse',
     route: '/state/ai-offline',
-    title: 'L’IA est temporairement indisponible',
-    subtitle: 'La réponse médicale reste possible : le médecin peut rédiger directement sans utiliser le module IA.',
+    title: 'Répondre',
     centered: true,
-    showBack: false,
-    blocks: [
-      state(Icons.auto_awesome_outlined),
-      info(
-        'Service médical disponible',
-        'Aucune demande n’est bloquée par cette panne.',
-      ),
-      button('Continuer sans IA', route: '/doctor/reply'),
-    ],
+    blocks: [button('Rédiger une réponse', route: '/doctor/reply')],
   ),
   ScreenSpec(
     figmaName: 'S07 • Échec d’import du document — modern',

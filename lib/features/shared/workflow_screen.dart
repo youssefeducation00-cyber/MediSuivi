@@ -203,6 +203,7 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
               question: request['text'] as String,
               disease: request['disease'] as String,
               status: tx(request['status'] as String),
+              rejected: request['status'] == 'rejetée',
               onTap: () {
                 if (moderator) {
                   Navigator.of(
@@ -262,68 +263,20 @@ class _WorkflowScreenState extends State<WorkflowScreen> {
                 ),
               ),
             const SizedBox(height: 12),
-            Text(
-              tr(
-                'Réponse directe ou traduction relue (brouillon invisible au patient)',
-                'إجابة مباشرة أو ترجمة مراجعة (مسودة لا يراها المريض)',
-              ),
-            ),
-            DropdownButton<String>(
-              isExpanded: true,
-              value: language,
-              items: [
-                DropdownMenuItem(value: 'fr', child: Text('Français')),
-                DropdownMenuItem(value: 'ar', child: Text('العربية')),
-              ],
-              onChanged: (v) => setState(() => language = v!),
-            ),
             TextField(
               controller: text,
               minLines: 4,
               maxLines: 10,
               decoration: InputDecoration(
-                labelText: tr('Version à préparer', 'النص المراد تحضيره'),
+                labelText: tr('Votre réponse', 'ردك'),
               ),
             ),
-            button(
-              tr('Enregistrer une nouvelle version', 'حفظ نسخة جديدة'),
-              () => flow.draft(r['id'] as String, text.text, language),
-            ),
-            if ((r['draft'] as String).isNotEmpty) ...[
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    '${tr('Version exacte', 'النسخة الدقيقة')} ${r['revision']} (${r['draftLanguage']})\n${r['draft']}',
-                  ),
-                ),
-              ),
-              button(
-                tr(
-                  'Valider cette version et la rendre visible (démo)',
-                  'المصادقة على هذه النسخة وعرضها (عرض تجريبي)',
-                ),
-                () async {
-                  if (text.text.trim() != r['draft'] ||
-                      language != r['draftLanguage']) {
-                    throw StateError(
-                      'Enregistrez les modifications avant validation.',
-                    );
-                  }
-                  await flow.validate(
-                    r['id'] as String,
-                    r['revision'] as int,
-                    r['draft'] as String,
-                  );
-                },
-              ),
-            ],
-            Text(
-              tr(
-                'L’assistance IA reste facultative et non connectée ; la réponse directe fonctionne.',
-                'مساعدة الذكاء الاصطناعي اختيارية وغير متصلة؛ الإجابة المباشرة متاحة.',
-              ),
-            ),
+            button(tr('Envoyer', 'إرسال'), () async {
+              final id = r['id'] as String;
+              await flow.draft(id, text.text, language);
+              final saved = flow.getRequest(id);
+              await flow.validate(id, saved['revision'] as int, saved['draft'] as String);
+            }),
           ],
           if (moderator) ...[
             if (widget.route == '/moderator/request' && canModerate) ...[

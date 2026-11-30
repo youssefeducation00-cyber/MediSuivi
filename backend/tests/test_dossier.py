@@ -22,7 +22,7 @@ class DossierTests(APITestCase):
         collections = {
             'treatments': [{'id': 't1', 'title': 'Traitement', 'details': {'dose': '1'}}],
             'reminders': [{'id': 'r1', 'treatmentId': 't1', 'time': '08:00'}],
-            'documents': [{'text': 'Ordonnance', 'imageBase64': 'cGhvdG8='}],
+            'documents': [{'text': 'Ordonnance', 'imageBase64': 'iVBORw0KGgo='}],
             'measures': [{'disease': 'Diabète', 'value': 1.1}],
             'questions': [{'text': 'Question de test'}],
             'requests': [{'id': 'q1', 'status': 'pending'}],

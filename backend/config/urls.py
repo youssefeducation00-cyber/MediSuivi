@@ -1,8 +1,11 @@
 from django.contrib import admin
 from django.urls import path, include
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from .health import live, ready
 
 urlpatterns = [
+    path('health/live/', live, name='health-live'),
+    path('health/ready/', ready, name='health-ready'),
     path('admin/', admin.site.urls),
     path('api/v1/auth/', include('accounts.urls')),
     path('api/v1/', include('medical.urls')),

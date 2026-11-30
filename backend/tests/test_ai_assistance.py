@@ -4,6 +4,7 @@ from django.test import SimpleTestCase, override_settings
 from questions.ai_assistance import translate, AIUnavailable
 
 
+@override_settings(MEDISUIVI_AI_PROVIDER='openai')
 class AIProviderTests(SimpleTestCase):
     @override_settings(MEDISUIVI_AI_API_KEY='', MEDISUIVI_AI_MODEL='')
     def test_unconfigured_provider_never_sends_a_request(self):

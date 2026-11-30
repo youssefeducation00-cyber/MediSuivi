@@ -1,0 +1,40 @@
+{$PUBLIC_HOST} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		Content-Security-Policy "base-uri 'self'; object-src 'none'; frame-ancestors 'none'"
+		-Server
+	}
+	request_body {
+		max_size 34MB
+	}
+	handle /health/ready/ {
+		respond 404
+	}
+	@backend path /api/* /admin /admin/* /health/live/
+	handle @backend {
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle_path /static/* {
+		root * /srv/static
+		file_server
+	}
+	# Never turn private file routes into the SPA or serve uploaded files.
+	@private path /media /media/* /private_media /private_media/* /.*
+	handle @private {
+		respond 404
+	}
+	handle {
+		root * /srv/web
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

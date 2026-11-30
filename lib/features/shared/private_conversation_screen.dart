@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
+import 'message_text.dart';
 import '../../core/auth_service.dart';
 
 class PrivateConversationScreen extends StatefulWidget {
@@ -27,6 +28,7 @@ class _PrivateConversationScreenState extends State<PrivateConversationScreen> {
   final messages = <int, Map<String, dynamic>>{};
   late final Timer timer;
   String? error;
+  Map<String, dynamic>? answer;
   bool loading = false, sending = false, available = false, older = false;
   bool hasFullHistory = false;
   late bool readOnly = widget.readOnly;
@@ -55,6 +57,7 @@ class _PrivateConversationScreenState extends State<PrivateConversationScreen> {
       if (failure is AuthFailure &&
           [null, 401, 403, 404].contains(failure.status)) {
         messages.clear();
+        answer = null;
         available = older = false;
         hasFullHistory = false;
       }
@@ -72,6 +75,7 @@ class _PrivateConversationScreenState extends State<PrivateConversationScreen> {
       setState(() {
         error = null;
         available = true;
+        if (!history) answer = result['answer'] as Map<String, dynamic>?;
         if (result['read_only'] is bool) readOnly = result['read_only'] as bool;
         if (history) hasFullHistory = true;
         older = result['next'] != null && !hasFullHistory;
@@ -142,9 +146,13 @@ class _PrivateConversationScreenState extends State<PrivateConversationScreen> {
               child: ListView.builder(
                 padding: const EdgeInsets.all(12),
                 reverse: true,
-                itemCount: ids.length,
+                itemCount: ids.length + (answer == null ? 0 : 1),
                 itemBuilder: (context, index) {
-                  final row = messages[ids[index]]!;
+                  final firstAnswer = index == ids.length;
+                  final row = firstAnswer
+                      ? {...answer!, 'sender_role': 'specialist'}
+                      : messages[ids[index]]!;
+
                   final mine = row['sender_role'] == widget.senderRole;
                   return Align(
                     alignment: mine
@@ -165,7 +173,24 @@ class _PrivateConversationScreenState extends State<PrivateConversationScreen> {
                                   : tr('Patient', 'المريض'),
                               style: Theme.of(context).textTheme.labelMedium,
                             ),
-                            SelectableText(row['text'] as String),
+                            if (mine)
+                              SelectableText(row['text'] as String)
+                            else
+                              MessageText(
+                                key: ValueKey((
+                                  widget.questionId,
+                                  firstAnswer,
+                                  row['id'],
+                                  isArabic,
+                                )),
+                                questionId: widget.questionId,
+                                messageId: firstAnswer ? null : ids[index],
+                                revision: firstAnswer
+                                    ? row['revision'] as int
+                                    : null,
+                                original: row['text'] as String,
+                                patient: widget.senderRole == 'patient',
+                              ),
                           ],
                         ),
                       ),

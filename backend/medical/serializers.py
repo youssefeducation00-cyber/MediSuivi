@@ -174,4 +174,6 @@ class DocumentSerializer(serializers.ModelSerializer):
                  (suffix == '.png' and header.startswith(b'\x89PNG\r\n\x1a\n')))
         if not valid:
             raise serializers.ValidationError('PDF, JPEG ou PNG valide requis.')
+        from .file_security import scan_upload
+        scan_upload(value)
         return value

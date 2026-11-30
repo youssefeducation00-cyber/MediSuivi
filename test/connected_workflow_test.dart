@@ -20,6 +20,7 @@ void main() {
   var denied = false;
   var failSave = false;
   var notificationRead = false;
+  var questionConsulted = false;
   http.Response json(dynamic data, [int status = 200]) => http.Response(
     jsonEncode(data),
     status,
@@ -68,6 +69,7 @@ void main() {
     denied = false;
     failSave = false;
     notificationRead = false;
+    questionConsulted = false;
     AuthService.instance = AuthService(
       baseUrl: 'http://localhost:8000/api/v1/',
       client: MockClient((request) async {
@@ -104,8 +106,12 @@ void main() {
           notificationRead = true;
           return json({'read': 1});
         }
-        if (path == '/api/v1/questions/') return json(page([question]));
+        if (path == '/api/v1/questions/') {
+          final unreadQueue = request.url.queryParameters['queue'] == 'unread';
+          return json(page(unreadQueue && questionConsulted ? [] : [question]));
+        }
         if (path == '/api/v1/questions/question-1/') {
+          if (store.role == 'moderator') questionConsulted = true;
           return denied
               ? json({'detail': 'Demande inaccessible'}, 404)
               : json(question);
@@ -115,41 +121,25 @@ void main() {
               ? json({'detail': 'Demande inaccessible'}, 404)
               : json(context);
         }
-        if (path.endsWith('/draft/')) {
+        if (path.endsWith('/send-answer/')) {
           if (failSave) return json({'detail': 'Service indisponible'}, 503);
           final body = jsonDecode(request.body) as Map;
-          question = {
-            ...question,
-            'status': 'review',
-            'revision': (question['revision'] as int) + 1,
-            'approved': null,
-          };
-          context['draft'] = {
+          expect(body['expected_revision'], question['revision']);
+          question['revision'] = (question['revision'] as int) + 1;
+          question['status'] = 'answered';
+          question['approved'] = {
             'text': body['text'],
-            'language': body['language'],
+            'language': 'fr',
             'revision': question['revision'],
-            'validated_at': null,
+            'validated_at': '2026-11-13T12:00:00Z',
           };
           return json(question);
         }
-        if (path.endsWith('/translate/')) {
-          return json({'text': 'Traduction proposée', 'language': 'ar'});
-        }
-        if (path.endsWith('/validate/')) {
-          final body = jsonDecode(request.body) as Map;
-          if (body['text'] != context['draft']['text'] ||
-              body['revision'] != question['revision']) {
-            return json({'detail': 'Version modifiée'}, 400);
-          }
-          question = {
-            ...question,
-            'status': 'answered',
-            'approved': {
-              ...context['draft'] as Map,
-              'validated_at': '2026-11-13T12:00:00Z',
-            },
-          };
-          return json(question);
+        if (path.endsWith('/message-translation/')) {
+          return json({
+            'text': 'Votre rendez-vous est jeudi.',
+            'language': 'fr',
+          });
         }
         if (path.endsWith('/submit-from-dossier/')) return json(question, 201);
         if (path == '/api/v1/faq/') {
@@ -253,6 +243,56 @@ void main() {
   });
 
   testWidgets(
+    'Rejected questions are excluded from All and remain in their filter',
+    (tester) async {
+      store.role = 'moderator';
+      AuthService.instance.user = {'id': 30, 'role': 'moderator'};
+      question['status'] = 'rejected';
+      await tester.pumpWidget(
+        const MediSuiviApp(initialRoute: '/moderator/queue'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Question enregistrée sur le serveur'), findsNothing);
+      final rejected = find.widgetWithText(ChoiceChip, 'rejetée');
+      await tester.ensureVisible(rejected);
+      await tester.tap(rejected);
+      await tester.pumpAndSettle();
+      expect(find.text('Question enregistrée sur le serveur'), findsOneWidget);
+      final all = find.widgetWithText(ChoiceChip, 'Tout');
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(find.text('Question enregistrée sur le serveur'), findsNothing);
+    },
+  );
+
+  testWidgets('Moderator queue removes a question after it is consulted', (
+    tester,
+  ) async {
+    store.role = 'moderator';
+    AuthService.instance.user = {'id': 30, 'role': 'moderator'};
+    question['status'] = 'submitted';
+    await tester.pumpWidget(
+      const MediSuiviApp(initialRoute: '/moderator/queue'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Question enregistrée sur le serveur'), findsOneWidget);
+    expect(
+      requests.any(
+        (request) =>
+            request.url.path == '/api/v1/questions/' &&
+            request.url.queryParameters['queue'] == 'unread',
+      ),
+      isTrue,
+    );
+    await tester.tap(find.text('Question enregistrée sur le serveur'));
+    await tester.pumpAndSettle();
+    expect(questionConsulted, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Question enregistrée sur le serveur'), findsNothing);
+  });
+
+  testWidgets(
     'Patient renders only server-authorized answers and ignores local approvals',
     (tester) async {
       await tester.pumpWidget(
@@ -262,10 +302,7 @@ void main() {
       await tester.tap(find.text('Question enregistrée sur le serveur'));
       await tester.pumpAndSettle();
       expect(find.text('FAKE LOCAL APPROVAL'), findsNothing);
-      expect(
-        find.text('Aucune réponse validée disponible dans votre langue.'),
-        findsOneWidget,
-      );
+      expect(find.text('En attente de la réponse du médecin.'), findsOneWidget);
       expect(requests.any((r) => r.url.path.endsWith('/context/')), false);
       question['approved'] = {
         'text': 'STALE SERVER ANSWER',
@@ -296,20 +333,10 @@ void main() {
         find.byType(TextField).first,
         'Réponse fictive relue',
       );
-      final save = find.widgetWithText(
-        OutlinedButton,
-        'Enregistrer une nouvelle version',
-      );
+      await tester.pump();
+      final save = find.widgetWithText(OutlinedButton, 'Envoyer');
       await tester.ensureVisible(save);
       await tester.tap(save);
-      await tester.pumpAndSettle();
-      expect(question['approved'], isNull);
-      final validate = find.widgetWithText(
-        OutlinedButton,
-        'Valider le texte exact et transmettre au patient',
-      );
-      await tester.ensureVisible(validate);
-      await tester.tap(validate);
       await tester.pumpAndSettle();
       expect(question['approved']['text'], 'Réponse fictive relue');
       denied = true;
@@ -337,10 +364,8 @@ void main() {
       await tester.ensureVisible(find.byType(TextField).first);
       await tester.enterText(find.byType(TextField).first, 'Réponse');
       failSave = true;
-      final save = find.widgetWithText(
-        OutlinedButton,
-        'Enregistrer une nouvelle version',
-      );
+      await tester.pump();
+      final save = find.widgetWithText(OutlinedButton, 'Envoyer');
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
@@ -358,47 +383,31 @@ void main() {
       await tester.ensureVisible(save);
       await tester.tap(save);
       await tester.pumpAndSettle();
-      expect(context['draft']['text'], 'Réponse');
+      expect(question['approved']['text'], 'Réponse');
     },
   );
 
   testWidgets(
-    'La traduction IA conserve le texte en cours et affiche sa proposition',
+    'Patient sees a translated answer and can switch to the original',
     (tester) async {
-      store.role = 'doctor';
-      AuthService.instance.user = {'id': 22, 'role': 'specialist'};
-      context['ai_available'] = true;
-      context['ai_assistance_consent'] = true;
+      question['approved'] = {
+        'revision': 1,
+        'text': 'موعدك يوم الخميس.',
+        'language': 'ar',
+      };
+      question['status'] = 'answered';
       await tester.pumpWidget(
-        const MediSuiviApp(initialRoute: '/doctor/requests'),
+        const MediSuiviApp(initialRoute: '/patient/request-status'),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.text('Question enregistrée sur le serveur'),
-      );
       await tester.tap(find.text('Question enregistrée sur le serveur'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byType(TextField).first);
-      await tester.enterText(
-        find.byType(TextField).first,
-        'Texte non enregistré',
-      );
-      await tester.ensureVisible(find.byType(CheckboxListTile));
-      await tester.tap(find.byType(CheckboxListTile));
+      expect(find.text('Votre rendez-vous est jeudi.'), findsOneWidget);
+      final original = find.text('Voir l’original');
+      await tester.ensureVisible(original);
+      await tester.tap(original);
       await tester.pumpAndSettle();
-      final translate = find.widgetWithText(
-        OutlinedButton,
-        'Proposer une traduction dans la langue sélectionnée (IA)',
-      );
-      await tester.ensureVisible(translate);
-      await tester.tap(translate);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
-        'Texte non enregistré',
-      );
-      expect(find.text('Traduction proposée'), findsOneWidget);
-      expect(question['status'], 'assigned');
+      expect(find.text('موعدك يوم الخميس.'), findsOneWidget);
     },
   );
 

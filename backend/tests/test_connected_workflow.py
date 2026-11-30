@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from accounts.models import User
 from medical.models import Disease, DossierCollection, PatientProfile, PatientDisease
-from questions.models import Question
+from questions.models import ModerationReceipt, Question
 from unittest.mock import patch
 
 
@@ -77,6 +77,46 @@ class ConnectedWorkflowTests(APITestCase):
         events = self.client.get(f'/api/v1/questions/{qid}/').data['events']
         self.assertFalse(events[0]['is_mine'])
         self.assertTrue(events[-1]['is_mine'])
+
+    def test_moderator_queue_only_returns_unconsulted_active_questions_per_moderator(self):
+        question_id = self.submit()
+        answered = Question.objects.create(
+            patient=self.patient,
+            disease=self.disease,
+            text='Question déjà répondue',
+            status='answered',
+        )
+        queue = '/api/v1/questions/?queue=unread'
+        self.client.force_authenticate(self.mod)
+        self.assertEqual(
+            [row['id'] for row in self.client.get(queue).data['results']],
+            [question_id],
+        )
+        self.client.get(f'/api/v1/questions/{question_id}/')
+        self.assertEqual(self.client.get(queue).data['results'], [])
+
+        other_moderator = User.objects.create_user(
+            'connected-mod-2@example.test',
+            'Tests-only-password-123',
+            role='moderator',
+            email_verified=True,
+        )
+        self.client.force_authenticate(other_moderator)
+        self.assertEqual(
+            [row['id'] for row in self.client.get(queue).data['results']],
+            [question_id],
+        )
+        self.client.get(f'/api/v1/questions/{question_id}/')
+        receipt = ModerationReceipt.objects.get(moderator=other_moderator, question_id=question_id)
+        self.assertEqual(receipt.question_updated_at, Question.objects.get(pk=question_id).updated_at)
+        self.assertNotIn(
+            str(answered.pk),
+            [row['id'] for row in self.client.get(queue).data['results']],
+        )
+        self.assertIn(
+            str(answered.pk),
+            [row['id'] for row in self.client.get('/api/v1/questions/').data['results']],
+        )
 
     def test_real_role_circuit_minimizes_attachments_and_invalidates_approval(self):
         qid = self.submit()

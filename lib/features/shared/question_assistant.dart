@@ -26,7 +26,8 @@ class _ChatScreenState extends State<ChatScreen> {
   String disease = 'Diabète';
   bool consent = false;
   bool sharePatientContext = false;
-  bool aiConsent = false;
+  // No AI consent is inferred from the medical sharing checkbox.
+  final bool aiConsent = false;
   bool busy = false;
   String? error;
   @override
@@ -284,23 +285,6 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
         ),
-        if (MedicalApi.connected)
-          CheckboxListTile(
-            value: aiConsent,
-            onChanged: busy ? null : (v) => setState(() => aiConsent = v!),
-            title: Text(
-              tr(
-                'Facultatif : j’autorise une proposition de traduction par le service IA OpenAI, si disponible.',
-                'اختياري: أسمح باقتراح ترجمة عبر خدمة OpenAI للذكاء الاصطناعي إن توفرت.',
-              ),
-            ),
-            subtitle: Text(
-              tr(
-                'Seul un texte anonymisé choisi par le médecin sera transmis. Refuser ne bloque pas sa réponse directe.',
-                'لن يرسل إلا نص دون بيانات شخصية يختاره الطبيب. الرفض لا يمنع إجابته المباشرة.',
-              ),
-            ),
-          ),
         if (error != null)
           Text(
             error!,

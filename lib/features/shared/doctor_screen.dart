@@ -266,12 +266,6 @@ class _DoctorScreenState extends State<DoctorScreen> {
         Icons.verified_outlined,
         () => open('/doctor/validation', r['id'] as String),
       ),
-    if (r['status'] != 'clôturée')
-      action(
-        tr('Assistance IA', 'مساعدة الذكاء الاصطناعي'),
-        Icons.auto_awesome_outlined,
-        () => open('/doctor/ai-draft', r['id'] as String),
-      ),
     if (r['approved'] is Map && ['répondue', 'clôturée'].contains(r['status']))
       MsCard(
         child: Column(
@@ -321,15 +315,6 @@ class _DoctorScreenState extends State<DoctorScreen> {
 
   List<Widget> editor(Map<String, dynamic> r) => [
     Text(r['text'] as String),
-    MsInfoCard(
-      title: tx('Mode réponse directe'),
-      subtitle: tx(
-        'Le service reste disponible même si l’IA est indisponible.',
-      ),
-    ),
-    const SizedBox(height: 12),
-    languages(),
-    const SizedBox(height: 16),
     TextField(
       controller: reply,
       minLines: 5,
@@ -342,11 +327,17 @@ class _DoctorScreenState extends State<DoctorScreen> {
       ),
     ),
     action(
-      tr('Enregistrer et préparer la validation', 'حفظ وتحضير المصادقة'),
+      tr('Envoyer', 'إرسال'),
       Icons.save_outlined,
       () => perform(() async {
         await flow.draft(r['id'] as String, reply.text, language);
-        if (mounted) open('/doctor/validation', r['id'] as String);
+        final saved = flow.getRequest(r['id'] as String);
+        await flow.validate(
+          r['id'] as String,
+          saved['revision'] as int,
+          saved['draft'] as String,
+        );
+        if (mounted) open('/doctor/request', r['id'] as String);
       }),
     ),
   ];
@@ -403,7 +394,7 @@ class _DoctorScreenState extends State<DoctorScreen> {
         ),
     ],
     action(
-      tr('Corriger ou traduire', 'تصحيح أو ترجمة'),
+      tr('Modifier', 'تعديل'),
       Icons.edit_outlined,
       () => open('/doctor/reply', r['id'] as String),
     ),
@@ -529,7 +520,7 @@ class _DoctorScreenState extends State<DoctorScreen> {
         'المصادقة على الأسئلة الشائعة',
       ),
       '/doctor/profile' => tr('Profil médecin', 'ملف الطبيب'),
-      '/doctor/ai-draft' => tr('Assistance IA', 'مساعدة الذكاء الاصطناعي'),
+      '/doctor/ai-draft' => tr('Répondre', 'الرد'),
       _ => tr('Espace médecin', 'فضاء الطبيب'),
     };
     final r = current;
@@ -546,14 +537,6 @@ class _DoctorScreenState extends State<DoctorScreen> {
           AuthService.instance.user?['email'] as String? ??
               'حساب تجريبي: ${store.doctorId == 'doctor-demo-2' ? 'PRO-2042' : 'PRO-2041'}',
           Icons.person_outline,
-        ),
-        note(
-          AuthService.instance.user != null
-              ? 'Identité vérifiée par Django. Les demandes et réponses restent locales à cette étape.'
-              : 'L’identité et la vérification professionnelle réelles seront fournies par le backend.',
-          AuthService.instance.user != null
-              ? 'تم التحقق من الهوية عبر Django. الطلبات والردود ما زالت محلية في هذه المرحلة.'
-              : 'سيتم توفير الهوية والتحقق المهني الحقيقيين من الخادم.',
         ),
         action(tr('Changer d’espace', 'تغيير الفضاء'), Icons.logout, () async {
           final navigator = Navigator.of(context);
@@ -589,18 +572,7 @@ class _DoctorScreenState extends State<DoctorScreen> {
         '/doctor/context' => contextView(r),
         '/doctor/reply' => editor(r),
         '/doctor/validation' => validation(r),
-        '/doctor/ai-draft' => [
-          note(
-            'L’IA n’est pas encore connectée. Vous pouvez rédiger une réponse directe.',
-            'الذكاء الاصطناعي غير متصل بعد. يمكنك كتابة إجابة مباشرة.',
-            Icons.auto_awesome_outlined,
-          ),
-          action(
-            tr('Continuer sans IA', 'المتابعة دون ذكاء اصطناعي'),
-            Icons.edit_note,
-            () => open('/doctor/reply', r['id'] as String),
-          ),
-        ],
+        '/doctor/ai-draft' => editor(r),
         _ => details(r),
       };
     }
@@ -610,13 +582,13 @@ class _DoctorScreenState extends State<DoctorScreen> {
       subtitle: switch (widget.route) {
         '/doctor/requests' =>
           AuthService.instance.user != null
-              ? '${AuthService.instance.user!['email']} · ${tr('Demandes encore locales', 'الطلبات ما زالت محلية')}'
+              ? AuthService.instance.user!['email'] as String?
               : '${store.doctorId == 'doctor-demo-2' ? 'PRO-2042' : 'PRO-2041'} · ${tr('Compte de démonstration', 'حساب تجريبي')}',
-        '/doctor/reply' => tx('Sans utiliser l’IA'),
+        '/doctor/reply' => null,
         '/doctor/faq-validation' => tx(
           'Contenu général · aucun dossier patient',
         ),
-        '/doctor/ai-draft' => tx('Facultatif · invisible au patient'),
+        '/doctor/ai-draft' => null,
         _ =>
           r == null
               ? null

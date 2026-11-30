@@ -224,11 +224,6 @@ final onboardingSpecs = <ScreenSpec>[
       ]),
       button('＋ Ajouter un traitement'),
       info(
-        'Scanner une ordonnance',
-        'L’IA peut préremplir les médicaments, sous votre validation.',
-        icon: Icons.document_scanner_outlined,
-      ),
-      info(
         'Sécurité',
         'MediSuivi ne modifie jamais une dose prescrite.',
         icon: Icons.health_and_safety_outlined,
@@ -316,11 +311,6 @@ final onboardingSpecs = <ScreenSpec>[
         'PDF ou photo',
         icon: Icons.upload_file_outlined,
       ),
-      info(
-        'Extraction assistée par IA',
-        'L’extraction automatique n’est pas encore connectée. Votre photo est enregistrée uniquement après votre validation ; les traitements restent à saisir manuellement.',
-        icon: Icons.auto_awesome_outlined,
-      ),
       button('Ajouter un document', route: '/patient/add-document'),
       button('Je le ferai plus tard', route: '/consent'),
     ],
@@ -345,17 +335,7 @@ final onboardingSpecs = <ScreenSpec>[
           badge: 'Actif',
           icon: Icons.description_outlined,
         ),
-        item(
-          'Assistance IA',
-          subtitle: 'Option facultative et indépendante. Lorsqu’un service IA est configuré, seule une traduction du texte anonymisé choisi par le médecin peut être proposée, avec un consentement distinct. Le médecin valide la version exacte avant toute réponse.',
-          badge: 'Actif',
-          icon: Icons.auto_awesome_outlined,
-        ),
       ]),
-      info(
-        'Des choix indépendants et facultatifs',
-        'Tous les choix sont désactivés par défaut. Vous pouvez terminer sans autoriser le partage ni l’IA. Ces préférences ne déclenchent aucun envoi.',
-      ),
       info(
         'Stockage et contrôle',
         AuthService.demoMode

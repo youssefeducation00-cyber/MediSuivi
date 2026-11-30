@@ -72,7 +72,7 @@ def purge_account(user_id, now=None):
     FAQEntry.objects.filter(source__question__patient=user).filter(Q(published_at__isnull=True) | Q(anonymized=False)).delete()
     NotificationReceipt.objects.filter(patient=user).delete()
     PrivateMessage.objects.filter(question__patient=user).delete()
-    Answer.objects.filter(question__patient=user).update(text='')
+    Answer.objects.filter(question__patient=user).update(text='', translations={})
     WorkflowEvent.objects.filter(question__patient=user).update(detail='')
     WorkflowEvent.objects.filter(actor=user).update(detail='')
     questions.update(text='', shared_snapshot={}, submission_fingerprint='', consent=False,

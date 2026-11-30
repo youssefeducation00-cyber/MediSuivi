@@ -71,8 +71,8 @@ Future<void> showPrivacyNotice(BuildContext context) => showDialog<void>(
             const SizedBox(height: 12),
             Text(
               tr(
-                'Le modérateur traite les demandes. Le spécialiste affecté ne reçoit que les éléments joints à votre question avec votre consentement. Le partage médical et l’assistance IA font l’objet de choix séparés. Cette case n’autorise ni une publicité ni un partage global de votre dossier.',
-                'يتولى المشرف معالجة الطلبات. ولا يطلع الطبيب المعين إلا على العناصر المرفقة بسؤالك بموافقتك. مشاركة المعلومات الطبية والمساعدة بالذكاء الاصطناعي لهما اختيارات مستقلة. هذا الخيار لا يسمح بالإعلانات أو بمشاركة ملفك كاملاً.',
+                'Le modérateur traite les demandes. Le spécialiste affecté ne reçoit que les éléments joints à votre question avec votre consentement. Cette case n’autorise ni une publicité ni un partage global de votre dossier.',
+                'يتولى المشرف معالجة الطلبات. ولا يطلع الطبيب المعين إلا على العناصر المرفقة بسؤالك بموافقتك. هذا الخيار لا يسمح بالإعلانات أو بمشاركة ملفك كاملاً.',
               ),
             ),
             const SizedBox(height: 12),

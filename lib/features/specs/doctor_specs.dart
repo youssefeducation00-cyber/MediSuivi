@@ -65,7 +65,6 @@ final doctorSpecs = <ScreenSpec>[
       ]),
       button('Voir le contexte autorisé', route: '/doctor/context'),
       button('Répondre directement', route: '/doctor/reply'),
-      button('Utiliser un brouillon IA', route: '/doctor/ai-draft'),
     ],
   ),
   ScreenSpec(
@@ -100,49 +99,19 @@ final doctorSpecs = <ScreenSpec>[
     ],
   ),
   ScreenSpec(
-    figmaName: 'D04 • Brouillon IA — modern',
+    figmaName: 'Rédiger',
     route: '/doctor/ai-draft',
-    title: 'Brouillon IA',
-    subtitle: 'Facultatif · invisible au patient',
+    title: 'Votre réponse',
     navKind: NavKind.doctor,
-    navIndex: 0,
-    blocks: [
-      info(
-        'Le patient ne voit pas ce brouillon.',
-        'Il doit être corrigé ou rejeté avant validation.',
-        icon: Icons.visibility_off_outlined,
-      ),
-      info(
-        'Sources utilisées',
-        'Référentiel médical interne validé\nContexte patient autorisé',
-        icon: Icons.source_outlined,
-      ),
-      field(
-        'Proposition',
-        value: 'Les mesures récentes diffèrent de l’historique saisi. Le contexte des repas peut contribuer à cette variation. Vérifier les seuils personnalisés déjà définis avec le patient.',
-      ),
-      info(
-        'Incertitude signalée',
-        'L’explication par les repas nécessite votre appréciation.',
-        icon: Icons.warning_amber_rounded,
-      ),
-      button('Corriger', route: '/doctor/validation'),
-      button('Rejeter'),
-    ],
+    blocks: [field('Réponse médicale'), button('Envoyer')],
   ),
   ScreenSpec(
     figmaName: 'D05 • Réponse directe — modern',
     route: '/doctor/reply',
     title: 'Rédiger une réponse',
-    subtitle: 'Sans utiliser l’IA',
     navKind: NavKind.doctor,
     navIndex: 0,
     blocks: [
-      info(
-        'Mode réponse directe',
-        'Le service reste disponible même si l’IA est indisponible.',
-        icon: Icons.edit_note_rounded,
-      ),
       field(
         'Réponse médicale',
         value: 'Vos mesures récentes diffèrent de votre moyenne habituelle. Continuez le plan de suivi déjà défini et notez le contexte des repas. Si de nouveaux symptômes apparaissent, contactez votre équipe de soins.',
@@ -175,11 +144,6 @@ final doctorSpecs = <ScreenSpec>[
           badge: 'Version finale',
         ),
       ]),
-      info(
-        'Traduction arabe',
-        'Une traduction peut être proposée par l’IA, mais elle doit être relue.',
-        icon: Icons.translate_rounded,
-      ),
       info(
         'Option FAQ',
         'Proposer une version anonymisée pour la FAQ. Publication après validation séparée.',

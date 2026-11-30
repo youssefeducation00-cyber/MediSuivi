@@ -12,9 +12,11 @@ class MsRequestCard extends StatelessWidget {
     required this.disease,
     required this.status,
     required this.onTap,
+    this.rejected = false,
   });
   final String id, question, disease, status;
   final VoidCallback onTap;
+  final bool rejected;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
@@ -44,6 +46,7 @@ class MsRequestCard extends StatelessWidget {
                 Flexible(
                   child: MsPill(
                     label: status,
+                    danger: rejected,
                     filled: status == tx('À valider'),
                   ),
                 ),

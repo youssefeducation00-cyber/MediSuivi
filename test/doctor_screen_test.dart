@@ -67,10 +67,7 @@ void main() {
         find.byType(TextField),
         'Texte relu par le médecin',
       );
-      await tap(tester, 'Enregistrer et préparer la validation');
-      expect(find.text('Validation finale'), findsOneWidget);
-      expect(store.list('requests').first['approved'], isNull);
-      await tap(tester, 'Valider et rendre visible au patient');
+      await tap(tester, 'Envoyer');
       expect(
         store.list('requests').first['approved']['text'],
         'Texte relu par le médecin',

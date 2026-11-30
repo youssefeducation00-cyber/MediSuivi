@@ -1,0 +1,5 @@
+-r requirements-lock.txt
+uvicorn==0.55.0
+redis==8.2.0
+click==8.5.1
+h11==0.16.0

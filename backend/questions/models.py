@@ -47,6 +47,7 @@ class Assignment(models.Model):
 
 
 class Answer(models.Model):
+    translations = models.JSONField(default=dict, blank=True)
     question = models.ForeignKey(Question, on_delete=models.PROTECT, related_name='answers')
     specialist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     revision = models.PositiveIntegerField()
@@ -81,7 +82,18 @@ class NotificationReceipt(models.Model):
         constraints = [models.UniqueConstraint(fields=['patient', 'event'], name='unique_patient_notification_receipt')]
 
 
+class ModerationReceipt(models.Model):
+    moderator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='moderation_receipts')
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='moderation_receipts')
+    question_updated_at = models.DateTimeField()
+    consulted_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['moderator', 'question'], name='unique_moderator_question_receipt')]
+
+
 class PrivateMessage(models.Model):
+    translations = models.JSONField(default=dict, blank=True)
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='private_messages')
     specialist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     sender_role = models.CharField(max_length=10, choices=[('patient', 'Patient'), ('specialist', 'Médecin')])

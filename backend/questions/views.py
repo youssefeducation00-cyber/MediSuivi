@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Exists, OuterRef
 from rest_framework.generics import get_object_or_404
 from django.http import FileResponse
 from pathlib import Path
@@ -12,16 +12,26 @@ from rest_framework.exceptions import PermissionDenied, NotFound
 from rest_framework.throttling import ScopedRateThrottle
 from accounts.permissions import IsPatient, IsModerator, IsSpecialist
 from medical.serializers import MeasurementSerializer, DocumentSerializer
-from .models import Question, WorkflowEvent, NotificationReceipt
-from .serializers import PrivateMessageInput, PrivateMessageSerializer, PrivateMessagePage
+from .models import Question, WorkflowEvent, NotificationReceipt, ModerationReceipt
+from .serializers import MessageTranslationInput, MessageTranslationOutput, SendAnswerInput, PrivateMessageInput, PrivateMessageSerializer, PrivateMessagePage
 from .serializers import (QuestionSerializer, CreateQuestionSerializer, ModerateSerializer, ClarifySerializer,
                           DraftSerializer, ValidateAnswerSerializer, EmptySerializer, ContextSerializer, AnswerSerializer, FAQSourceSerializer, AITranslationSerializer, SuspensionSerializer, ReadNotificationsSerializer)
+from .message_language import detect_language, translate_message
 from . import services
 from .dossier_submission import DossierSubmissionSerializer, document_content
 from . import ai_assistance
 
 
 @extend_schema_view(
+    list=extend_schema(parameters=[
+        OpenApiParameter(
+            'queue',
+            OpenApiTypes.STR,
+            OpenApiParameter.QUERY,
+            enum=['unread'],
+            description='Ne retourner que les demandes non consultées dans la file du modérateur.',
+        ),
+    ]),
     moderate=extend_schema(responses=QuestionSerializer),
     clarify=extend_schema(responses=QuestionSerializer),
     revoke=extend_schema(responses=QuestionSerializer),
@@ -39,13 +49,59 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
                    parameters=[OpenApiParameter('page', OpenApiTypes.INT, OpenApiParameter.QUERY)])
     @extend_schema(methods=['POST'], request=PrivateMessageInput, responses={201: PrivateMessageSerializer})
     @action(detail=True, methods=['get', 'post'], url_path='private-messages')
-    @transaction.atomic
     def private_messages(self, request, pk=None):
+        user = request.user
+        if request.method == 'GET':
+            with transaction.atomic():
+                question = self.conversation(request, pk, lock=True)
+                page = self.paginate_queryset(question.private_messages.filter(specialist_id=question.specialist_id))
+                response = self.get_paginated_response(PrivateMessageSerializer(page, many=True).data)
+                response.data['answer'] = AnswerSerializer(self.approved_answer(question)).data
+                response.data['read_only'] = question.status == 'closed'
+                return response
+        question = self.conversation(request, pk)
+        if question.status == 'closed':
+            raise PermissionDenied('La conversation est clôturée.')
+        serializer = PrivateMessageInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        translations = {}
+        if user.role == 'patient':
+            previous = question.private_messages.filter(specialist_id=question.specialist_id, sender_role='specialist').first()
+            answer = self.approved_answer(question)
+            target = detect_language(previous.text if previous else answer.text, question.specialist.language)
+            translated = translate_message(serializer.validated_data['text'], target)
+            if translated:
+                translations[target] = translated
+        with transaction.atomic():
+            current = self.conversation(request, pk, lock=True)
+            if current.status == 'closed' or current.specialist_id != question.specialist_id or current.revision != question.revision:
+                raise PermissionDenied()
+            message = current.private_messages.create(specialist_id=current.specialist_id, translations=translations,
+                                                      sender_role=user.role, **serializer.validated_data)
+        return Response(PrivateMessageSerializer(message).data, status=201)
+
+    def retrieve(self, request, *args, **kwargs):
+        question = self.get_object()
+        if request.user.role == 'moderator':
+            ModerationReceipt.objects.update_or_create(
+                moderator=request.user,
+                question=question,
+                defaults={'question_updated_at': question.updated_at},
+            )
+        return Response(self.get_serializer(question).data)
+
+    @staticmethod
+    def approved_answer(question):
+        return get_object_or_404(question.answers, revision=question.revision, specialist_id=question.specialist_id,
+                                 validated_at__isnull=False)
+
+    def conversation(self, request, pk, lock=False):
         user = request.user
         if user.role not in ('patient', 'specialist'):
             raise PermissionDenied()
         participants = {'patient': user} if user.role == 'patient' else {'specialist': user}
-        question = get_object_or_404(Question.objects.select_for_update(of=('self',)), pk=pk,
+        queryset = Question.objects.select_for_update(of=('self',)) if lock else Question.objects.all()
+        question = get_object_or_404(queryset, pk=pk,
                                      patient__deleted_at__isnull=True, **participants)
         if (not question.consent or question.revoked_at or not question.specialist_id
                 or question.status not in ('answered', 'closed')
@@ -54,19 +110,59 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
                                                validated_at__isnull=False).exists()
                 or (user.role == 'specialist' and not user.professional_verified)):
             raise NotFound()
-        messages = question.private_messages.filter(specialist_id=question.specialist_id)
-        if request.method == 'GET':
-            page = self.paginate_queryset(messages)
-            response = self.get_paginated_response(PrivateMessageSerializer(page, many=True).data)
-            response.data['read_only'] = question.status == 'closed'
-            return response
-        if question.status == 'closed':
-            raise PermissionDenied('La conversation est clôturée.')
-        serializer = PrivateMessageInput(data=request.data)
+        return question
+
+    @extend_schema(request=MessageTranslationInput, responses=MessageTranslationOutput)
+    @action(detail=True, methods=['post'], url_path='message-translation')
+    def message_translation(self, request, pk=None):
+        question = self.conversation(request, pk)
+        serializer = MessageTranslationInput(data=request.data)
         serializer.is_valid(raise_exception=True)
-        message = question.private_messages.create(specialist_id=question.specialist_id,
-                                                   sender_role=user.role, **serializer.validated_data)
-        return Response(PrivateMessageSerializer(message).data, status=201)
+        values = serializer.validated_data
+        messages = question.private_messages.filter(specialist_id=question.specialist_id)
+        answer = self.approved_answer(question)
+        if values.get('message_id'):
+            item = get_object_or_404(messages, pk=values['message_id'])
+            if item.sender_role == request.user.role:
+                raise NotFound()
+        else:
+            if request.user.role != 'patient' or values.get('revision') != question.revision:
+                raise NotFound()
+            item = answer
+        target = values['language']
+        if request.user.role == 'specialist':
+            previous = messages.filter(sender_role='specialist', pk__lt=item.pk).first()
+            target = detect_language(previous.text if previous else answer.text, request.user.language)
+        else:
+            previous = (messages.filter(sender_role='patient', pk__lt=item.pk).first()
+                        if values.get('message_id') else None)
+            target = detect_language(previous.text if previous else question.text, target)
+        translation = item.translations.get(target, '')
+        if not translation:
+            translation = translate_message(item.text, target)
+        with transaction.atomic():
+            current = self.conversation(request, pk, lock=True)
+            if current.revision != question.revision or current.specialist_id != question.specialist_id:
+                raise NotFound()
+            if translation and target not in item.translations:
+                item.refresh_from_db(fields=['translations'])
+                item.translations[target] = translation
+                item.save(update_fields=['translations'])
+        return Response({'text': translation, 'language': target})
+
+    @extend_schema(request=SendAnswerInput, responses=QuestionSerializer)
+    @action(detail=True, methods=['post'], permission_classes=[IsSpecialist], url_path='send-answer')
+    @transaction.atomic
+    def send_answer(self, request, pk=None):
+        self.get_object()
+        serializer = SendAnswerInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        text = values['text']
+        question = services.draft(pk, request.user, text, detect_language(text, request.user.language),
+                                  expected_revision=values['expected_revision'])
+        question = services.validate_answer(pk, request.user, question.revision, text)
+        return Response(QuestionSerializer(question, context=self.get_serializer_context()).data)
 
     def get_queryset(self):
         if getattr(self, 'swagger_fake_view', False):
@@ -81,6 +177,15 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
             queryset = queryset.filter(specialist=user, consent=True, status__in=['assigned', 'review', 'answered', 'closed'])
         elif user.role == 'moderator':
             queryset = queryset.select_related('patient').annotate(patient_question_total=Count('patient__questions', distinct=True))
+            if self.request.query_params.get('queue') == 'unread':
+                receipt = ModerationReceipt.objects.filter(
+                    moderator=user,
+                    question_id=OuterRef('pk'),
+                    question_updated_at=OuterRef('updated_at'),
+                )
+                queryset = queryset.annotate(moderation_consulted=Exists(receipt)).filter(
+                    moderation_consulted=False,
+                ).exclude(status__in=['answered', 'closed'])
         else:
             return queryset.none()
         queryset = queryset.order_by('-created_at', '-pk')
