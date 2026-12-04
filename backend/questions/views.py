@@ -16,7 +16,7 @@ from .models import Question, WorkflowEvent, NotificationReceipt, ModerationRece
 from .serializers import MessageTranslationInput, MessageTranslationOutput, SendAnswerInput, PrivateMessageInput, PrivateMessageSerializer, PrivateMessagePage
 from .serializers import (QuestionSerializer, CreateQuestionSerializer, ModerateSerializer, ClarifySerializer,
                           DraftSerializer, ValidateAnswerSerializer, EmptySerializer, ContextSerializer, AnswerSerializer, FAQSourceSerializer, AITranslationSerializer, SuspensionSerializer, ReadNotificationsSerializer)
-from .message_language import detect_language, translate_message
+from .message_language import detect_language, preserves_numbers, translate_message
 from . import services
 from .dossier_submission import DossierSubmissionSerializer, document_content
 from . import ai_assistance
@@ -138,16 +138,21 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
                         if values.get('message_id') else None)
             target = detect_language(previous.text if previous else question.text, target)
         translation = item.translations.get(target, '')
-        if not translation:
+        needs_translation = not translation or not preserves_numbers(item.text, translation)
+        if needs_translation:
             translation = translate_message(item.text, target)
         with transaction.atomic():
             current = self.conversation(request, pk, lock=True)
             if current.revision != question.revision or current.specialist_id != question.specialist_id:
                 raise NotFound()
-            if translation and target not in item.translations:
+            if needs_translation and translation:
                 item.refresh_from_db(fields=['translations'])
-                item.translations[target] = translation
-                item.save(update_fields=['translations'])
+                cached = item.translations.get(target)
+                if cached and preserves_numbers(item.text, cached):
+                    translation = cached
+                else:
+                    item.translations[target] = translation
+                    item.save(update_fields=['translations'])
         return Response({'text': translation, 'language': target})
 
     @extend_schema(request=SendAnswerInput, responses=QuestionSerializer)

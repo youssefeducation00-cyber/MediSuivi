@@ -680,7 +680,6 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
                   questionId: id,
                   original: approved['text'] as String,
                   revision: approved['revision'] as int,
-                  patient: true,
                 ),
               ],
             ),

@@ -189,7 +189,6 @@ class _PrivateConversationScreenState extends State<PrivateConversationScreen> {
                                     ? row['revision'] as int
                                     : null,
                                 original: row['text'] as String,
-                                patient: widget.senderRole == 'patient',
                               ),
                           ],
                         ),

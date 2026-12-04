@@ -8,13 +8,11 @@ class MessageText extends StatefulWidget {
     super.key,
     required this.questionId,
     required this.original,
-    required this.patient,
     this.revision,
     this.messageId,
   });
   final String questionId, original;
   final int? revision, messageId;
-  final bool patient;
 
   @override
   State<MessageText> createState() => _MessageTextState();
@@ -24,6 +22,12 @@ class _MessageTextState extends State<MessageText> {
   String? translated;
   bool showOriginal = false;
   bool inaccessible = false;
+  int _loadGeneration = 0;
+  static final _firstLetter = RegExp(r'\p{L}', unicode: true);
+  static final _rtlLetter = RegExp(
+    r'[\p{Script=Arabic}\p{Script=Hebrew}]',
+    unicode: true,
+  );
 
   @override
   void initState() {
@@ -31,7 +35,21 @@ class _MessageTextState extends State<MessageText> {
     load();
   }
 
+  @override
+  void didUpdateWidget(covariant MessageText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.questionId != widget.questionId ||
+        oldWidget.messageId != widget.messageId ||
+        oldWidget.revision != widget.revision ||
+        oldWidget.original != widget.original) {
+      translated = null;
+      showOriginal = inaccessible = false;
+      load();
+    }
+  }
+
   Future<void> load() async {
+    final generation = ++_loadGeneration;
     try {
       final result = await AuthService.instance.api(
         'questions/${widget.questionId}/message-translation',
@@ -41,15 +59,18 @@ class _MessageTextState extends State<MessageText> {
           if (widget.revision != null) 'revision': widget.revision,
         },
       );
-      final text = result['text'] as String?;
+      final text = result['text'];
       if (mounted &&
-          text != null &&
+          generation == _loadGeneration &&
+          text is String &&
           text.isNotEmpty &&
           text != widget.original) {
         setState(() => translated = text);
       }
     } on AuthFailure catch (e) {
-      if (mounted && [401, 403, 404].contains(e.status)) {
+      if (mounted &&
+          generation == _loadGeneration &&
+          [401, 403, 404].contains(e.status)) {
         setState(() => inaccessible = true);
       }
     }
@@ -61,18 +82,17 @@ class _MessageTextState extends State<MessageText> {
     final visible = showOriginal
         ? widget.original
         : translated ?? widget.original;
+    final firstLetter = _firstLetter.stringMatch(visible);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SelectableText(
           visible,
-          textDirection:
-              RegExp(r'^[^a-zA-Z\u0600-\u06FF]*[\u0600-\u06FF]')
-                  .hasMatch(visible)
+          textDirection: firstLetter != null && _rtlLetter.hasMatch(firstLetter)
               ? TextDirection.rtl
               : TextDirection.ltr,
         ),
-        if (widget.patient && translated != null)
+        if (translated != null)
           TextButton(
             onPressed: () => setState(() => showOriginal = !showOriginal),
             child: Text(

@@ -38,6 +38,28 @@ class PrivateConversationTests(APITestCase):
         self.question.status = Question.Status.ANSWERED
         self.question.save(update_fields=['status'])
 
+    @patch('questions.views.translate_message', return_value='')
+    def test_translation_with_changed_numeric_sign_is_never_served_from_cache(self, translate):
+        self.validate()
+        self.question.text = 'ما القيمة؟'
+        self.question.save(update_fields=['text'])
+        answer = self.question.answers.get()
+        answer.text = 'Valeur : -2,5'
+        answer.translations = {'ar': 'القيمة: +٢٫٥'}
+        answer.save(update_fields=['text', 'translations'])
+        self.client.force_authenticate(self.patient)
+        path = f'/api/v1/questions/{self.question.pk}/message-translation/'
+        response = self.client.post(path, {'revision': 1, 'language': 'ar'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['text'], '')
+        translate.assert_called_once_with('Valeur : -2,5', 'ar')
+
+        translate.return_value = 'القيمة: −٢٫٥'
+        response = self.client.post(path, {'revision': 1, 'language': 'ar'}, format='json')
+        self.assertEqual(response.data['text'], translate.return_value)
+        answer.refresh_from_db()
+        self.assertEqual(answer.translations['ar'], translate.return_value)
+
     def test_only_participants_can_read_and_send_after_validation(self):
         self.client.force_authenticate(self.patient)
         self.assertEqual(self.client.post(self.url, {'text': 'Avant'}).status_code, 404)

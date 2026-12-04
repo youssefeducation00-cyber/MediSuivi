@@ -21,7 +21,12 @@ def detect_language(text: str, fallback: str) -> str:
 
 def _numbers(text: str) -> Counter[str]:
     normalized = ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char for char in text)
-    return Counter(re.findall(r'\d+(?:[.]\d+)?', normalized.replace(',', '.').replace('٫', '.')))
+    normalized = normalized.replace(',', '.').replace('٫', '.').replace('−', '-')
+    return Counter(sign + number for sign, number in re.findall(r'(?:([+-])\s*)?(\d+(?:\.\d+)?)', normalized))
+
+
+def preserves_numbers(original: str, translation: str) -> bool:
+    return _numbers(original) == _numbers(translation)
 
 
 @lru_cache(maxsize=2)
@@ -54,7 +59,7 @@ def translate_message(text: str, target: str) -> str:
                     chunks.append(decoder.decode(output))
             lines.append(' '.join(chunks))
         translated = '\n'.join(lines).strip()
-        if detect_language(translated, source) != target or _numbers(text) != _numbers(translated):
+        if detect_language(translated, source) != target or not preserves_numbers(text, translated):
             return ''
         return translated
     except (ImportError, OSError, RuntimeError, ValueError):
