@@ -8,6 +8,7 @@ import 'family_history_dialog.dart';
 import 'medical_history_dialog.dart';
 import 'care_plan_screen.dart';
 import 'prescription_camera.dart';
+import 'photo_ocr_dialog.dart';
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -737,9 +738,7 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
         await store.set('replyDraft', '');
         if (mounted) Navigator.of(context).pushNamed('/doctor/reply');
       } else {
-        message(
-          'Service temporairement indisponible.',
-        );
+        message('Service temporairement indisponible.');
       }
     } on AuthFailure catch (error) {
       if (mounted) {
@@ -2316,6 +2315,14 @@ class ScreenRuntimeState extends State<ScreenRuntime> {
                                   ),
                                 ),
                                 actions: [
+                                  if (AuthService.instance.role == 'patient')
+                                    TextButton(
+                                      onPressed: () =>
+                                          showPhotoOcrDialog(ctx, bytes),
+                                      child: Text(
+                                        tr('Lire et traduire', 'قراءة وترجمة'),
+                                      ),
+                                    ),
                                   TextButton(
                                     onPressed: () => Navigator.pop(ctx),
                                     child: Text(tx('Fermer')),

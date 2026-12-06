@@ -26,6 +26,7 @@ x-backend: &backend
     MEDISUIVI_AI_PROVIDER: ${MEDISUIVI_AI_PROVIDER:-openai}
     GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    GEMINI_PHOTO_OCR_ENABLED: ${GEMINI_PHOTO_OCR_ENABLED:-False}
   volumes:
     - private_media:/app/private_media
     - django_static:/app/staticfiles

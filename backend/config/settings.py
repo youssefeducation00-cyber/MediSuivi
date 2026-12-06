@@ -76,6 +76,7 @@ MEDISUIVI_AI_MODEL = env('MEDISUIVI_AI_MODEL', default='')
 MEDISUIVI_AI_PROVIDER = env('MEDISUIVI_AI_PROVIDER', default='openai')
 GEMINI_API_KEY = env('GEMINI_API_KEY', default='')
 GEMINI_MODEL = env('GEMINI_MODEL', default='gemini-3.5-flash-lite')
+GEMINI_PHOTO_OCR_ENABLED = env.bool('GEMINI_PHOTO_OCR_ENABLED', default=False)
 CLAMAV_HOST = env('CLAMAV_HOST', default='')
 CLAMAV_PORT = env.int('CLAMAV_PORT', default=3310)
 SIMPLE_JWT = {'ACCESS_TOKEN_LIFETIME': timedelta(minutes=10), 'REFRESH_TOKEN_LIFETIME': timedelta(days=1),

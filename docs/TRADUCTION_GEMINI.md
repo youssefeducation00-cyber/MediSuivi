@@ -56,3 +56,23 @@ données réelles. Le consentement seul ne remplace pas cette vérification.
 Références officielles : [generateContent](https://ai.google.dev/api/generate-content),
 [clés Gemini](https://ai.google.dev/gemini-api/docs/api-key),
 [tarifs et traitement des contenus](https://ai.google.dev/gemini-api/docs/pricing).
+
+## Lecture et traduction des photos
+
+Activer `GEMINI_PHOTO_OCR_ENABLED=True` dans `backend/.env` en développement ou
+dans `deploy/.env` pour le service déployé, avec un modèle Gemini compatible avec
+les images. Redémarrer Django après modification. La fonction est désactivée par défaut.
+
+Dans l’espace patient, sélectionner **Lire et traduire** après avoir pris une
+photo ou en ouvrant une image dans **Documents**. Choisir le français ou l’arabe
+puis confirmer l’envoi de cette photo à Google Gemini. Le service accepte les
+images JPEG et PNG jusqu’à 10 Mo. Le résultat contient la transcription et une
+proposition de traduction à comparer à la photo, en particulier pour les noms,
+les chiffres et les unités. La traduction est masquée si le contrôle détecte
+des chiffres modifiés. Les résultats sont affichés dans la fenêtre et ne sont
+pas enregistrés automatiquement dans le dossier.
+
+Ce parcours transmet les pixels de la photo sélectionnée. Il est distinct de
+l’aide à la traduction du texte anonymisé qui ne transmet aucune image.
+Utiliser des photos fictives pour les essais. Vérifier les conditions du
+fournisseur et de l’hébergement avant d’activer l’envoi de photos médicales réelles.

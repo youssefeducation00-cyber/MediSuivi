@@ -4,6 +4,8 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_language.dart';
+import '../../core/auth_service.dart';
+import 'photo_ocr_dialog.dart';
 
 class PrescriptionCamera extends StatefulWidget {
   const PrescriptionCamera({super.key, this.report = false});
@@ -166,8 +168,8 @@ class _PrescriptionCameraState extends State<PrescriptionCamera>
               ),
             Text(
               tr(
-                'La photo reste sur cet appareil. Aucun envoi ni analyse automatique.',
-                'تبقى الصورة على هذا الجهاز. لا إرسال ولا تحليل تلقائي.',
+                'L’analyse est facultative et demande votre accord.',
+                'التحليل اختياري ويتطلب موافقتك.',
               ),
             ),
           ],
@@ -202,6 +204,11 @@ class _PrescriptionCameraState extends State<PrescriptionCamera>
           label: Text(tr('Prendre la photo', 'التقاط الصورة')),
         ),
       ] else ...[
+        if (AuthService.instance.role == 'patient')
+          TextButton(
+            onPressed: () => showPhotoOcrDialog(context, photo!),
+            child: Text(tr('Lire et traduire', 'قراءة وترجمة')),
+          ),
         TextButton(
           onPressed: () {
             setState(() => photo = null);

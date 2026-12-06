@@ -1,6 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from . import views
+from .photo_ocr import PhotoOCRView
 
 router = DefaultRouter()
 for prefix, view, basename in [
@@ -12,4 +13,9 @@ for prefix, view, basename in [
     router.register(prefix, view, basename=basename)
 from .dossier import DossierView
 
-urlpatterns = [path('dossier/', DossierView.as_view()), path('profile/', views.ProfileView.as_view()), path('', include(router.urls))]
+urlpatterns = [
+    path('dossier/', DossierView.as_view()),
+    path('profile/', views.ProfileView.as_view()),
+    path('photo-ocr/', PhotoOCRView.as_view(), name='photo-ocr'),
+    path('', include(router.urls)),
+]

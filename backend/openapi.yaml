@@ -1351,6 +1351,26 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/photo-ocr/:
+    post:
+      operationId: v1_photo_ocr_create
+      tags:
+      - v1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoOCRInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoOCROutput'
+          description: ''
   /api/v1/profile/:
     get:
       operationId: v1_profile_retrieve
@@ -3731,6 +3751,30 @@ components:
       required:
       - dossier_revision
       - id
+    PhotoOCRInput:
+      type: object
+      properties:
+        image_base64:
+          type: string
+          maxLength: 13981016
+        language:
+          $ref: '#/components/schemas/LanguageCodeEnum'
+        consent:
+          type: boolean
+      required:
+      - consent
+      - image_base64
+      - language
+    PhotoOCROutput:
+      type: object
+      properties:
+        extraction:
+          type: string
+        translation:
+          type: string
+      required:
+      - extraction
+      - translation
     PrepareFAQ:
       type: object
       properties:
