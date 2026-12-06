@@ -80,3 +80,6 @@ htmlcov/
 *.p12
 *.pem
 *.key
+
+# Modele local volumineux - ne pas envoyer sur Git
+/android/app/src/main/assets/medgemma_bundle/

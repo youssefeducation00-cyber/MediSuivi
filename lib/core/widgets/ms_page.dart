@@ -35,6 +35,15 @@ class MsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: AppColors.background,
+    floatingActionButton: AppStore.instance.role == 'patient' &&
+            (route == '/patient/home' || route == '/patient/ar-home')
+        ? FloatingActionButton(
+            heroTag: 'local-medgemma',
+            tooltip: tr('Discuter avec l’IA', 'التحدث مع الذكاء الاصطناعي'),
+            onPressed: () => Navigator.of(context).pushNamed('/patient/local-ai'),
+            child: const Icon(Icons.smart_toy_outlined),
+          )
+        : null,
     bottomNavigationBar: MsBottomNav(kind: navKind, selectedIndex: navIndex),
     body: SafeArea(
       bottom: navKind == NavKind.none,

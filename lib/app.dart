@@ -1,3 +1,4 @@
+import 'features/shared/local_ai_screen.dart';
 import 'features/shared/privacy_screen.dart';
 
 import 'package:flutter/material.dart';
@@ -10,7 +11,7 @@ import 'core/medical_api.dart';
 import 'core/widgets/language_button.dart';
 import 'features/specs/screen_registry.dart';
 import 'features/shared/spec_screen.dart';
-import 'features/shared/chat_screen.dart';
+import 'features/shared/question_assistant.dart';
 import 'features/shared/workflow_screen.dart';
 import 'features/shared/doctor_screen.dart';
 import 'features/shared/tracking_screen.dart';
@@ -66,6 +67,7 @@ class MediSuiviApp extends StatelessWidget {
   Route<void> generate(RouteSettings settings) {
     final route = settings.name ?? '/role';
     final special = {
+      '/patient/local-ai',
       '/patient/summary',
       '/patient/diseases',
       '/patient/chat',
@@ -112,6 +114,9 @@ class MediSuiviApp extends StatelessWidget {
               : null,
         ),
       );
+    }
+    if (route == '/patient/local-ai') {
+      return page(settings, (_) => const LocalAiScreen());
     }
     if (route == '/patient/privacy') {
       return page(settings, (_) => const PrivacyScreen());
