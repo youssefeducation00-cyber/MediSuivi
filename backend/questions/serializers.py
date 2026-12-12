@@ -38,7 +38,7 @@ class QuestionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Question
-        fields = ['id', 'text', 'disease', 'language', 'status', 'consent', 'revision', 'created_at', 'updated_at', 'events', 'approved', 'patient_active', 'patient_question_count']
+        fields = ['id', 'text', 'disease', 'language', 'status', 'consent', 'specialty_sharing_consent', 'revision', 'created_at', 'updated_at', 'events', 'approved', 'patient_active', 'patient_question_count']
         read_only_fields = fields
 
     @extend_schema_field(serializers.IntegerField(allow_null=True))
@@ -103,10 +103,15 @@ class CreateQuestionSerializer(serializers.ModelSerializer):
 
 class ModerateSerializer(serializers.Serializer):
     expected_revision = serializers.IntegerField(required=False, min_value=0)
-    operation = serializers.ChoiceField(choices=['clarify', 'reject', 'assign', 'categorize'])
+    operation = serializers.ChoiceField(choices=['clarify', 'reject', 'assign', 'categorize', 'broadcast'])
     detail = serializers.CharField(max_length=4000, required=False, default='')
     specialist_id = serializers.IntegerField(required=False, min_value=1)
     disease_id = serializers.IntegerField(required=False, min_value=1)
+    specialty = serializers.CharField(required=False, max_length=120)
+
+
+class ClaimSerializer(serializers.Serializer):
+    expected_revision = serializers.IntegerField(min_value=0)
 
 
 class ClarifySerializer(serializers.Serializer):

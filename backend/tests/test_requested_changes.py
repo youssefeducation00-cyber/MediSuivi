@@ -18,6 +18,62 @@ class RequestedChangesTests(APITestCase):
         HealthHistory.objects.create(patient=self.patient, kind='allergy', label='Pollen')
         self.question = Question.objects.create(patient=self.patient, disease=self.disease, text='Question', consent=True)
 
+    def test_specialty_broadcast_is_claimed_once_and_limits_dossier_access(self):
+        self.doctor.specialty = 'Endocrinologie'
+        self.doctor.save(update_fields=['specialty'])
+        colleague = User.objects.create_user(
+            'colleague@example.test', role='specialist', email_verified=True,
+            professional_verified=True, specialty='endocrinologie',
+        )
+        unavailable = User.objects.create_user(
+            'unavailable@example.test', role='specialist', email_verified=True,
+            professional_verified=True, specialty='Endocrinologie', available=False,
+        )
+        outsider = User.objects.create_user(
+            'outsider@example.test', role='specialist', email_verified=True,
+            professional_verified=True, specialty='Cardiologie',
+        )
+        base = f'/api/v1/questions/{self.question.pk}/'
+        self.client.force_authenticate(self.mod)
+        payload = {'operation': 'broadcast', 'specialty': 'Endocrinologie', 'expected_revision': 0}
+        self.assertEqual(self.client.post(base + 'moderate/', payload).status_code, 400)
+
+        self.client.force_authenticate(self.patient)
+        submission = self.client.post('/api/v1/questions/submit-from-dossier/', {
+            'client_request_id': str(uuid.uuid4()), 'dossier_revision': 0, 'text': 'Question à diffuser',
+            'disease': 'diabetes', 'language': 'fr', 'consent': True, 'specialty_sharing_consent': True,
+        })
+        self.assertEqual(submission.status_code, 201, submission.data)
+        question_id = submission.data['id']
+        base = f'/api/v1/questions/{question_id}/'
+        self.client.force_authenticate(self.mod)
+        response = self.client.post(base + 'moderate/', payload)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['status'], 'broadcast')
+        claim = {'expected_revision': response.data['revision']}
+
+        for doctor in (unavailable, outsider):
+            self.client.force_authenticate(doctor)
+            self.assertEqual(self.client.get(base).status_code, 404)
+            self.assertEqual(self.client.post(base + 'claim/', claim).status_code, 404)
+
+        for doctor in (colleague, self.doctor):
+            self.client.force_authenticate(doctor)
+            queue = self.client.get('/api/v1/questions/')
+            self.assertIn(question_id, [row['id'] for row in queue.data['results']])
+            self.assertEqual(self.client.get(base + 'context/').status_code, 403)
+
+        response = self.client.post(base + 'claim/', claim)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['status'], 'assigned')
+        self.assertEqual(self.client.get(base + 'context/').status_code, 200)
+        self.assertEqual(self.client.post(base + 'claim/', claim).status_code, 400)
+
+        self.client.force_authenticate(colleague)
+        self.assertEqual(self.client.get(base).status_code, 404)
+        self.assertEqual(self.client.post(base + 'claim/', claim).status_code, 404)
+        self.assertEqual(self.client.get('/api/v1/questions/').data['results'], [])
+
     def test_suspension_requires_moderator_and_reason_and_preserves_history(self):
         token = str(RefreshToken.for_user(self.patient).access_token)
         url = f'/api/v1/questions/{self.question.pk}/suspend-patient/'

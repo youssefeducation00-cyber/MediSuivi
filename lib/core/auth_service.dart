@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
@@ -26,15 +27,30 @@ class AuthService {
        baseUrl = baseUrl ?? configuredUrl;
 
   static AuthService instance = AuthService();
+  static const _apiOverride = String.fromEnvironment('API_BASE_URL');
+  static bool _androidEmulator = true;
+
+  static Future<void> configureLocalAndroid() async {
+    if (!kDebugMode ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        _apiOverride.isNotEmpty) {
+      return;
+    }
+    const channel = MethodChannel('medisuivi/android_device');
+    _androidEmulator = await channel.invokeMethod<bool>('isEmulator') ?? true;
+  }
+
   static const demoMode = bool.fromEnvironment(
     'DEMO_MODE',
     defaultValue: false,
   );
   static String get configuredUrl => resolveApiUrl(
-    override: const String.fromEnvironment('API_BASE_URL'),
+    override: _apiOverride,
     web: kIsWeb,
     release: kReleaseMode,
     android: defaultTargetPlatform == TargetPlatform.android,
+    androidEmulator: _androidEmulator,
     page: Uri.base,
   );
   static const storageKey = 'medisuivi.auth.v1';

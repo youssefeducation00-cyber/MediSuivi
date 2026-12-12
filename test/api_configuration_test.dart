@@ -41,6 +41,17 @@ void main() {
         ),
         'http://10.0.2.2:8000/api/v1/',
       );
+      expect(
+        resolveApiUrl(
+          override: '',
+          web: false,
+          release: false,
+          android: true,
+          androidEmulator: false,
+          page: Uri(),
+        ),
+        'http://127.0.0.1:8000/api/v1/',
+      );
     },
   );
 

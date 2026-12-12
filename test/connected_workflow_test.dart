@@ -108,13 +108,24 @@ void main() {
         }
         if (path == '/api/v1/questions/') {
           final unreadQueue = request.url.queryParameters['queue'] == 'unread';
-          return json(page(unreadQueue && questionConsulted ? [] : [question]));
+          return json(
+            page(
+              denied || (unreadQueue && questionConsulted) ? [] : [question],
+            ),
+          );
         }
         if (path == '/api/v1/questions/question-1/') {
           if (store.role == 'moderator') questionConsulted = true;
           return denied
               ? json({'detail': 'Demande inaccessible'}, 404)
               : json(question);
+        }
+        if (path == '/api/v1/questions/question-1/claim/') {
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {'expected_revision': 1});
+          question['status'] = 'assigned';
+          question['revision'] = 2;
+          return json(question);
         }
         if (path.endsWith('/context/')) {
           return denied
@@ -264,6 +275,60 @@ void main() {
       expect(find.text('Question enregistrée sur le serveur'), findsNothing);
     },
   );
+
+  testWidgets('A doctor can claim a question from the queue checkbox', (
+    tester,
+  ) async {
+    store.role = 'doctor';
+    AuthService.instance.user = {'id': 12, 'role': 'specialist'};
+    question['status'] = 'broadcast';
+    await tester.pumpWidget(
+      const MediSuiviApp(initialRoute: '/doctor/requests'),
+    );
+    await tester.pumpAndSettle();
+
+    final title = find.text('Question enregistrée sur le serveur');
+    final checkbox = find.byType(Checkbox);
+    await tester.ensureVisible(checkbox);
+    expect(
+      tester.getCenter(checkbox).dx,
+      greaterThan(tester.getCenter(title).dx),
+    );
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+
+    expect(title, findsOneWidget);
+    expect(checkbox, findsNothing);
+    expect(requests.where((request) => request.method == 'POST'), hasLength(1));
+    expect(
+      requests.any(
+        (request) => request.url.path == '/api/v1/questions/question-1/',
+      ),
+      isFalse,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('A question taken by another doctor leaves the open queue', (
+    tester,
+  ) async {
+    store.role = 'doctor';
+    AuthService.instance.user = {'id': 12, 'role': 'specialist'};
+    question['status'] = 'broadcast';
+    await tester.pumpWidget(
+      const MediSuiviApp(initialRoute: '/doctor/requests'),
+    );
+    await tester.pumpAndSettle();
+    final title = find.text('Question enregistrée sur le serveur');
+    expect(title, findsOneWidget);
+
+    denied = true;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+    expect(find.byType(Checkbox), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Moderator queue removes a question after it is consulted', (
     tester,

@@ -8,6 +8,7 @@ class Question(models.Model):
         SUBMITTED = 'submitted', 'Soumise'
         CLARIFICATION = 'clarification', 'À préciser'
         REJECTED = 'rejected', 'Rejetée'
+        BROADCAST = 'broadcast', 'Transmise à la spécialité'
         ASSIGNED = 'assigned', 'Affectée'
         REVIEW = 'review', 'En validation'
         ANSWERED = 'answered', 'Répondue'
@@ -20,10 +21,12 @@ class Question(models.Model):
     language = models.CharField(max_length=2, choices=[('fr', 'Français'), ('ar', 'Arabe')], default='fr')
     consent = models.BooleanField(default=False)
     ai_assistance_consent = models.BooleanField(default=False)
+    specialty_sharing_consent = models.BooleanField(default=False)
     consent_at = models.DateTimeField(null=True)
     revoked_at = models.DateTimeField(null=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.SUBMITTED, db_index=True)
     specialist = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='assigned_questions', null=True)
+    recipients = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name='+')
     revision = models.PositiveIntegerField(default=0)
     measurements = models.ManyToManyField('medical.Measurement', blank=True)
     documents = models.ManyToManyField('medical.Document', blank=True)

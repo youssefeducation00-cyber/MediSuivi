@@ -39,9 +39,42 @@ class MsPage extends StatelessWidget {
             (route == '/patient/home' || route == '/patient/ar-home')
         ? FloatingActionButton(
             heroTag: 'local-medgemma',
-            tooltip: tr('Discuter avec l’IA', 'التحدث مع الذكاء الاصطناعي'),
+            tooltip: tr('Assistant IA', 'المساعد الذكي'),
+            backgroundColor: AppColors.primaryDark,
+            foregroundColor: Colors.white,
+            elevation: 2,
+            shape: const CircleBorder(),
             onPressed: () => Navigator.of(context).pushNamed('/patient/local-ai'),
-            child: const Icon(Icons.smart_toy_outlined),
+            child: const SizedBox.square(
+              dimension: 36,
+              child: Stack(
+                children: [
+                  PositionedDirectional(
+                    start: 2,
+                    bottom: 2,
+                    child: Icon(Icons.medical_services_outlined, size: 27),
+                  ),
+                  PositionedDirectional(
+                    end: 0,
+                    top: 0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryDark,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(2),
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          color: AppColors.mint,
+                          size: 14,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           )
         : null,
     bottomNavigationBar: MsBottomNav(kind: navKind, selectedIndex: navIndex),

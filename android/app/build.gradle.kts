@@ -4,10 +4,17 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val medGemmaAbis = mapOf("android-arm64" to "arm64-v8a", "android-x64" to "x86_64")
+val requestedPlatforms = providers.gradleProperty("target-platform")
+    .map { it.split(',') }
+    .getOrElse(medGemmaAbis.keys.toList())
+val packagedAbis = requestedPlatforms.mapNotNull(medGemmaAbis::get)
+require(packagedAbis.isNotEmpty()) { "MedGemma supports android-arm64 and android-x64." }
+
 android {
     namespace = "com.example.medsuiviv1"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = "29.0.13113456"
+    ndkVersion = "29.0.14206865"
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -21,7 +28,10 @@ android {
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = maxOf(flutter.minSdkVersion, 33)
-        ndk { abiFilters.clear(); abiFilters += "arm64-v8a" }
+        ndk {
+            abiFilters.clear()
+            abiFilters.addAll(packagedAbis)
+        }
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)

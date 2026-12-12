@@ -5,11 +5,12 @@ String resolveApiUrl({
   required bool web,
   required bool release,
   required bool android,
+  bool androidEmulator = true,
   required Uri page,
 }) {
   if (override.isNotEmpty) return override;
   if (web && release) return page.resolve('/api/v1/').toString();
-  return android && !web
+  return android && androidEmulator && !web
       ? 'http://10.0.2.2:8000/api/v1/'
       : 'http://127.0.0.1:8000/api/v1/';
 }

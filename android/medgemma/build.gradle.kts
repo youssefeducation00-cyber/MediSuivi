@@ -6,11 +6,11 @@ val llamaSource = providers.gradleProperty("llamaSourceDir").orElse("C:/lc").get
 android {
     namespace = "com.arm.aichat"
     compileSdk = 36
-    ndkVersion = "29.0.13113456"
+    ndkVersion = "29.0.14206865"
     defaultConfig {
         minSdk = 33
         consumerProguardFiles("consumer-rules.pro")
-        ndk { abiFilters += "arm64-v8a" }
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild { cmake {
             arguments += listOf(
                 "-DLLAMA_SRC=" + file(llamaSource).absolutePath.replace('\\', '/'),

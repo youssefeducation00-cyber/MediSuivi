@@ -13,10 +13,12 @@ class MsRequestCard extends StatelessWidget {
     required this.status,
     required this.onTap,
     this.rejected = false,
+    this.trailing,
   });
   final String id, question, disease, status;
   final VoidCallback onTap;
   final bool rejected;
+  final Widget? trailing;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
@@ -50,6 +52,7 @@ class MsRequestCard extends StatelessWidget {
                     filled: status == tx('À valider'),
                   ),
                 ),
+                if (trailing != null) ...[const SizedBox(width: 4), trailing!],
               ],
             ),
             const SizedBox(height: 12),

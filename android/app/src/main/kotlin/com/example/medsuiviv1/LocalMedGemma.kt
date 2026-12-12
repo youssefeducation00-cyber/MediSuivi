@@ -19,9 +19,17 @@ internal object LocalMedGemma {
     private var loaded = false
     private var busy = false
     private var generation: Job? = null
-    private const val prompt = "Réponds directement dans la langue du dernier message, en français ou en arabe. " +
-        "Donne uniquement une réponse finale courte, deux phrases. " +
-        "Tu informes sans poser de diagnostic ni modifier un traitement prescrit."
+    private val prompt = """
+        Tu aides le patient à préparer sa consultation. Réponds dans la langue demandée, en français ou en arabe.
+        Propose jusqu’à quatre points courts et concrets adaptés au motif du rendez-vous.
+        Aide le patient à noter le début et l’évolution des symptômes, à rassembler les traitements,
+        allergies, mesures ou comptes rendus pertinents et à préparer ses questions au médecin.
+        Si le patient fournit des informations, résume-les fidèlement et indique ce qui reste à préciser.
+        Pour une demande de brouillon à envoyer au médecin, rédige le message du patient à la première personne en ne gardant que le contexte pertinent.
+        N’invente aucun fait. Ne pose pas de diagnostic, ne prescris rien et ne modifie aucun traitement.
+        Si le message décrit un danger immédiat, conseille de contacter les services d’urgence locaux sans attendre la consultation.
+        Donne uniquement la réponse finale.
+    """.trimIndent()
 
     private fun modelFile(context: Context) = File(context.noBackupFilesDir, "local_ai/model.gguf")
 
@@ -54,7 +62,10 @@ internal object LocalMedGemma {
         result.success(null)
     }
 
-    fun run(context: Context, method: String, message: String?, result: MethodChannel.Result, partial: (String) -> Unit) {
+    fun run(
+        context: Context, method: String, message: String?, responseLanguage: String?,
+        result: MethodChannel.Result, partial: (String) -> Unit
+    ) {
         if (busy) { result.error("BUSY", "Une opération est déjà en cours.", null); return }
         busy = true
         val task = scope.launch {
@@ -76,6 +87,11 @@ internal object LocalMedGemma {
                     "generate" -> {
                         check(loaded) { "Le modèle n'est pas encore prêt." }
                         require(!message.isNullOrBlank() && message.length <= 4000)
+                        val request = when (responseLanguage) {
+                            "ar" -> "$message\n\nأجب باللغة العربية الفصحى."
+                            "fr" -> "$message\n\nRéponds en français."
+                            else -> message
+                        }
                         val raw = StringBuilder()
                         var interrupted = false
                         var timedOut = false
@@ -83,8 +99,8 @@ internal object LocalMedGemma {
                         var lastVisible = ""
                         val started = SystemClock.elapsedRealtime()
                         try {
-                            withTimeout(120_000) {
-                                getEngine(context).sendUserPrompt(message, 192).buffer(0).collect { token ->
+                            withTimeout(240_000) {
+                                getEngine(context).sendUserPrompt(request, 192).buffer(0).collect { token ->
                                     raw.append(token)
                                     pieces++
                                     val visible = AssistantOutput.visible(raw.toString())
@@ -110,7 +126,7 @@ internal object LocalMedGemma {
                                 timedOut -> "Le moteur n’a émis aucun texte avant la limite de temps."
                                 else -> "Le modèle a terminé sans produire de texte."
                             }
-                            result.error("NO_FINAL", "$reason ($pieces fragments, ${elapsed / 1000} s)", null)
+                            result.error(if (timedOut) "GENERATION_TIMEOUT" else "NO_FINAL", reason, null)
                         } else {
                             partial(answer)
                             result.success(mapOf("text" to answer, "interrupted" to interrupted))

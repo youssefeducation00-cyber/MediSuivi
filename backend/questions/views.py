@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef
+from django.db.models import Count, Exists, OuterRef, Q
 from rest_framework.generics import get_object_or_404
 from django.http import FileResponse
 from pathlib import Path
@@ -14,7 +14,7 @@ from accounts.permissions import IsPatient, IsModerator, IsSpecialist
 from medical.serializers import MeasurementSerializer, DocumentSerializer
 from .models import Question, WorkflowEvent, NotificationReceipt, ModerationReceipt
 from .serializers import MessageTranslationInput, MessageTranslationOutput, SendAnswerInput, PrivateMessageInput, PrivateMessageSerializer, PrivateMessagePage
-from .serializers import (QuestionSerializer, CreateQuestionSerializer, ModerateSerializer, ClarifySerializer,
+from .serializers import (QuestionSerializer, CreateQuestionSerializer, ModerateSerializer, ClaimSerializer, ClarifySerializer,
                           DraftSerializer, ValidateAnswerSerializer, EmptySerializer, ContextSerializer, AnswerSerializer, FAQSourceSerializer, AITranslationSerializer, SuspensionSerializer, ReadNotificationsSerializer)
 from .message_language import detect_language, translate_message
 from . import services
@@ -33,6 +33,7 @@ from . import ai_assistance
         ),
     ]),
     moderate=extend_schema(responses=QuestionSerializer),
+    claim=extend_schema(responses=QuestionSerializer),
     clarify=extend_schema(responses=QuestionSerializer),
     revoke=extend_schema(responses=QuestionSerializer),
     close=extend_schema(responses=QuestionSerializer),
@@ -174,7 +175,11 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
         elif user.role == 'specialist':
             if not user.professional_verified:
                 return queryset.none()
-            queryset = queryset.filter(specialist=user, consent=True, status__in=['assigned', 'review', 'answered', 'closed'])
+            assigned = Q(specialist=user, status__in=['assigned', 'review', 'answered', 'closed'])
+            if user.is_active and user.email_verified and user.available:
+                recipients = Question.recipients.through.objects.filter(question_id=OuterRef('pk'), user_id=user.pk)
+                assigned |= Q(status='broadcast', specialty_sharing_consent=True) & Q(Exists(recipients))
+            queryset = queryset.filter(assigned, consent=True)
         elif user.role == 'moderator':
             queryset = queryset.select_related('patient').annotate(patient_question_total=Count('patient__questions', distinct=True))
             if self.request.query_params.get('queue') == 'unread':
@@ -194,7 +199,7 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
 
     def get_permissions(self):
         role_permissions = {'create': IsPatient, 'submit_dossier': IsPatient, 'notifications': IsPatient, 'read_notifications': IsPatient, 'translate': IsSpecialist, 'snapshot_document': IsSpecialist, 'suspend_patient': IsModerator, 'moderate': IsModerator, 'clarify': IsPatient,
-                            'revoke': IsPatient, 'close': IsPatient, 'draft': IsSpecialist,
+                            'revoke': IsPatient, 'close': IsPatient, 'draft': IsSpecialist, 'claim': IsSpecialist,
                             'validate_answer': IsSpecialist, 'context': IsSpecialist, 'document': IsSpecialist,
                             'faq_source': IsModerator}
         if self.action in role_permissions:
@@ -202,7 +207,7 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
         return super().get_permissions()
 
     def get_serializer_class(self):
-        return {'create': CreateQuestionSerializer, 'moderate': ModerateSerializer, 'clarify': ClarifySerializer,
+        return {'create': CreateQuestionSerializer, 'moderate': ModerateSerializer, 'claim': ClaimSerializer, 'clarify': ClarifySerializer,
                 'revoke': EmptySerializer, 'close': EmptySerializer, 'draft': DraftSerializer,
                 'validate_answer': ValidateAnswerSerializer, 'context': ContextSerializer}.get(self.action, QuestionSerializer)
 
@@ -268,6 +273,10 @@ class QuestionViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
     @action(detail=True, methods=['post'])
     def moderate(self, request, pk=None):
         return self.transition(request, services.moderate)
+
+    @action(detail=True, methods=['post'])
+    def claim(self, request, pk=None):
+        return self.transition(request, services.claim)
 
     @action(detail=True, methods=['post'])
     def clarify(self, request, pk=None):

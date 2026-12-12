@@ -23,8 +23,14 @@ def record(question, actor, action, detail=''):
     WorkflowEvent.objects.create(question=question, actor=actor, action=action, status=question.status, detail=detail)
 
 
+def available_specialists():
+    return User.objects.filter(role='specialist', is_active=True, email_verified=True,
+                               professional_verified=True, available=True)
+
+
 @transaction.atomic
-def moderate(question_id, actor, operation, detail='', specialist_id=None, disease_id=None, expected_revision=None):
+def moderate(question_id, actor, operation, detail='', specialist_id=None, disease_id=None,
+             expected_revision=None, specialty=None):
     q = Question.objects.select_for_update().get(pk=question_id)
     if actor.role != 'moderator':
         raise PermissionDenied()
@@ -39,8 +45,7 @@ def moderate(question_id, actor, operation, detail='', specialist_id=None, disea
         q.specialist = None
         q.revision += 1
     elif operation == 'assign':
-        specialist = User.objects.filter(pk=specialist_id, role='specialist', is_active=True,
-                                         email_verified=True, professional_verified=True, available=True).first()
+        specialist = available_specialists().filter(pk=specialist_id).first()
         if not specialist:
             raise ValidationError('Spécialiste vérifié et disponible requis.')
         q.specialist = specialist
@@ -48,6 +53,17 @@ def moderate(question_id, actor, operation, detail='', specialist_id=None, disea
         q.revision += 1
         Assignment.objects.create(question=q, specialist=specialist, moderator=actor)
         detail = ''
+    elif operation == 'broadcast':
+        if not q.specialty_sharing_consent:
+            raise ValidationError('Le patient doit autoriser le partage à une spécialité.')
+        recipients = list(available_specialists().filter(specialty__iexact=specialty)) if specialty else []
+        if not recipients:
+            raise ValidationError('Aucun médecin vérifié et disponible dans cette spécialité.')
+        q.recipients.set(recipients)
+        q.specialist = None
+        q.status = 'broadcast'
+        q.revision += 1
+        detail = recipients[0].specialty
     elif operation == 'categorize':
         disease = Disease.objects.filter(pk=disease_id).first()
         if not disease:
@@ -63,7 +79,28 @@ def moderate(question_id, actor, operation, detail='', specialist_id=None, disea
         detail = ''
     else:
         raise ValidationError('Action inconnue.')
+    if operation != 'broadcast' and q.recipients.exists():
+        q.recipients.clear()
     record(q, actor, operation, detail)
+    return q
+
+
+@transaction.atomic
+def claim(question_id, actor, expected_revision):
+    q = Question.objects.select_for_update().get(pk=question_id)
+    if q.status != 'broadcast' or q.revision != expected_revision:
+        raise ValidationError('La question a changé ou a déjà été prise en charge.')
+    if (not q.consent or not q.specialty_sharing_consent
+            or not q.recipients.filter(pk=actor.pk).exists()
+            or not available_specialists().filter(pk=actor.pk).exists()):
+        raise PermissionDenied()
+    broadcast = q.events.filter(action='broadcast').last()
+    q.specialist = actor
+    q.status = 'assigned'
+    q.revision += 1
+    q.recipients.clear()
+    Assignment.objects.create(question=q, specialist=actor, moderator_id=broadcast.actor_id)
+    record(q, actor, 'claim')
     return q
 
 
@@ -90,6 +127,7 @@ def revoke(question_id, actor):
         q.consent = False
         q.revoked_at = timezone.now()
         q.revision += 1
+        q.recipients.clear()
         record(q, actor, 'revoke')
     return q
 

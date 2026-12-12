@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/widgets/ms_search_field.dart';
 
 import 'package:flutter/material.dart';
@@ -47,6 +49,22 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
   String? error;
   int generation = 0;
   int? category, specialist, editorRevision;
+  String? specialty;
+  Timer? queueRefresh;
+  bool refreshingQueue = false;
+  List<String> get specialties =>
+      specialists
+          .map((s) => (s['specialty'] as String? ?? '').trim())
+          .where((name) => name.isNotEmpty)
+          .fold(<String>[], (names, name) {
+            if (!names.any(
+              (existing) => existing.toLowerCase() == name.toLowerCase(),
+            )) {
+              names.add(name);
+            }
+            return names;
+          })
+        ..sort();
   String filter = 'all', query = '';
   int? diseaseFilter;
   String sortOrder = 'oldest';
@@ -60,6 +78,26 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     load();
+    if (doctor &&
+        widget.route != '/doctor/profile' &&
+        widget.route != '/doctor/faq-validation') {
+      queueRefresh = Timer.periodic(const Duration(seconds: 2), (_) async {
+        if (busy ||
+            loading ||
+            refreshingQueue ||
+            ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        if (widget.questionId == null || question?['status'] == 'broadcast') {
+          refreshingQueue = true;
+          try {
+            await load(quiet: true);
+          } finally {
+            refreshingQueue = false;
+          }
+        }
+      });
+    }
   }
 
   @override
@@ -70,22 +108,26 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
   @override
   void dispose() {
     generation++;
+    queueRefresh?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     reply.dispose();
     reason.dispose();
     super.dispose();
   }
 
-  Future<void> load({bool resetEditor = false}) async {
+  Future<void> load({bool resetEditor = false, bool quiet = false}) async {
     final ticket = ++generation;
-    setState(() {
-      loading = true;
-      error = null;
-    });
+    if (!quiet) {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
     try {
-      final catalog =
-          widget.route == '/doctor/profile' ||
-              widget.route == '/moderator/activity'
+      final catalog = quiet
+          ? diseases
+          : widget.route == '/doctor/profile' ||
+                widget.route == '/moderator/activity'
           ? <Map<String, dynamic>>[]
           : await api.catalog();
       List<Map<String, dynamic>> questions = [], directory = [], faq = [];
@@ -101,7 +143,9 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           );
         } else {
           detail = await api.question(widget.questionId!);
-          if (doctor) data = await api.context(widget.questionId!);
+          if (doctor && detail['status'] != 'broadcast') {
+            data = await api.context(widget.questionId!);
+          }
           if (moderator &&
               detail['consent'] == true &&
               !['rejected', 'answered', 'closed'].contains(detail['status'])) {
@@ -113,6 +157,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
       }
       if (!mounted || ticket != generation) return;
       setState(() {
+        error = null;
         diseases = catalog;
         rows = questions;
         question = detail;
@@ -123,6 +168,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         attested.clear();
         category = detail?['disease'] as int?;
         if (!specialists.any((s) => s['id'] == specialist)) specialist = null;
+        if (!specialties.contains(specialty)) specialty = null;
         if (resetEditor || !dirty) {
           final draft = data?['draft'] as Map?;
           reply.text = detail?['status'] == 'review'
@@ -152,6 +198,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
   Future<void> perform(
     Future<void> Function() operation, {
     bool resetEditor = false,
+    bool refreshOnFailure = false,
   }) async {
     if (busy || loading) return;
     setState(() {
@@ -168,10 +215,13 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         );
       }
     } catch (e) {
+      if (mounted && refreshOnFailure) await load();
       if (mounted) {
         setState(() {
           error = uiError(e);
-          if (e is AuthFailure && [401, 403, 404].contains(e.status)) {
+          if (!refreshOnFailure &&
+              e is AuthFailure &&
+              [401, 403, 404].contains(e.status)) {
             question = null;
             contextData = null;
             rows = [];
@@ -196,12 +246,19 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           : question?['revision'],
   });
 
+  Future<void> claim(Map<String, dynamic> row) async {
+    await api.transition(row['id'] as String, 'claim', {
+      'expected_revision': row['revision'],
+    });
+  }
+
   String diseaseName(dynamic id) => diseaseLabel(
     diseases.where((d) => d['id'] == id).firstOrNull?['name_fr'] as String? ??
         '',
   );
-  String status(dynamic code) =>
-      tx(MedicalApi.statusLabels[code] ?? code.toString());
+  String status(dynamic code) => code == 'broadcast'
+      ? tr('Transmise à la spécialité', 'أُرسلت إلى التخصص')
+      : tx(MedicalApi.statusLabels[code] ?? code.toString());
   String date(dynamic raw) {
     final value = DateTime.tryParse('$raw')?.toLocal();
     return value == null
@@ -240,7 +297,8 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           : '/moderator/request',
       arguments: row['id'],
     );
-    if (mounted && moderator && widget.route == '/moderator/queue') {
+    if (mounted &&
+        (doctor || (moderator && widget.route == '/moderator/queue'))) {
       await load();
     }
   }
@@ -389,6 +447,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
         const order = [
           'submitted',
           'clarification',
+          'broadcast',
           'assigned',
           'review',
           'answered',
@@ -464,6 +523,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             'all',
             'submitted',
             'clarification',
+            'broadcast',
             'assigned',
             'review',
             'answered',
@@ -517,6 +577,19 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
           status: status(row['status']),
           rejected: row['status'] == 'rejected',
           onTap: () => open(row),
+          trailing: doctor && row['status'] == 'broadcast'
+              ? Tooltip(
+                  message: tr('Prendre en charge', 'تولي الطلب'),
+                  child: Checkbox(
+                    semanticLabel: tr('Prendre en charge', 'تولي الطلب'),
+                    value: false,
+                    onChanged: busy || loading
+                        ? null
+                        : (_) =>
+                              perform(() => claim(row), refreshOnFailure: true),
+                  ),
+                )
+              : null,
         ),
       if (patient)
         action(tr('Poser une question', 'طرح سؤال'), () async {
@@ -807,7 +880,44 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             });
           }, danger: true),
           const SizedBox(height: 16),
-          if (specialists.isEmpty)
+          if (q['specialty_sharing_consent'] == true &&
+              specialties.isNotEmpty) ...[
+            DropdownButtonFormField<String>(
+              key: ValueKey('specialty-$specialty'),
+              initialValue: specialty,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: tr('Spécialité', 'التخصص'),
+              ),
+              items: [
+                for (final name in specialties)
+                  DropdownMenuItem(value: name, child: Text(name)),
+              ],
+              onChanged: busy
+                  ? null
+                  : (value) => setState(() => specialty = value),
+            ),
+            action(
+              tr(
+                'Envoyer aux médecins disponibles',
+                'إرسال إلى الأطباء المتاحين',
+              ),
+              () async {
+                await transition(id, 'moderate', {
+                  'operation': 'broadcast',
+                  'specialty': specialty,
+                });
+              },
+              enabled: specialty != null,
+            ),
+          ] else if (q['specialty_sharing_consent'] == true)
+            Text(
+              tr(
+                'Aucune spécialité avec un médecin disponible.',
+                'لا يوجد تخصص فيه طبيب متاح.',
+              ),
+            )
+          else if (specialists.isEmpty)
             MsInfoCard(
               subtitle: tr(
                 'Aucun spécialiste vérifié et disponible. Un administrateur doit valider les professionnels.',
@@ -835,7 +945,7 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
               ],
               onChanged: busy ? null : (v) => setState(() => specialist = v),
             ),
-          if (specialist != null)
+          if (q['specialty_sharing_consent'] != true && specialist != null)
             action(
               tr('Affecter / réaffecter', 'تعيين / إعادة تعيين'),
               () async {
@@ -856,6 +966,12 @@ class _ConnectedWorkflowScreenState extends State<ConnectedWorkflowScreen>
             () => prepareFaq(q),
           ),
       ],
+      if (doctor && q['status'] == 'broadcast')
+        action(
+          tr('Prendre en charge', 'تولي الطلب'),
+          () => claim(q),
+          resetEditor: true,
+        ),
       if (doctor && contextData != null) ...[
         if (approved != null &&
             approved['revision'] == q['revision'] &&

@@ -9,6 +9,7 @@ import 'core/widgets/startup_error.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
+    await AuthService.configureLocalAndroid();
     await AppStore.instance.load();
     await AuthService.instance.restore();
     await AppStore.instance.enterAccount();

@@ -93,6 +93,7 @@ class DossierSubmissionSerializer(serializers.Serializer):
     language = serializers.ChoiceField(choices=['fr', 'ar'])
     consent = serializers.BooleanField()
     ai_assistance_consent = serializers.BooleanField(default=False)
+    specialty_sharing_consent = serializers.BooleanField(default=False)
     share_patient_context = serializers.BooleanField(default=False)
     measurement_indices = serializers.ListField(child=serializers.IntegerField(min_value=0), max_length=100, default=list)
     document_indices = serializers.ListField(child=serializers.IntegerField(min_value=0), max_length=10, default=list)
@@ -104,7 +105,10 @@ class DossierSubmissionSerializer(serializers.Serializer):
         require_active(patient)
         if not values['consent']:
             raise serializers.ValidationError('Consentement explicite requis.')
-        serialized = json.dumps(values, sort_keys=True, default=str, ensure_ascii=False)
+        fingerprint_values = values.copy()
+        if not fingerprint_values['specialty_sharing_consent']:
+            fingerprint_values.pop('specialty_sharing_consent')
+        serialized = json.dumps(fingerprint_values, sort_keys=True, default=str, ensure_ascii=False)
         fingerprint = hashlib.sha256(serialized.encode('utf-8')).hexdigest()
         existing = Question.objects.filter(patient=patient, client_request_id=values['client_request_id']).first()
         if existing:
@@ -156,6 +160,7 @@ class DossierSubmissionSerializer(serializers.Serializer):
             raise serializers.ValidationError('Les pièces jointes sont limitées à 20 Mo par demande.')
         question = Question.objects.create(patient=patient, disease=disease, text=values['text'], language=values['language'],
             consent=True, ai_assistance_consent=values['ai_assistance_consent'], consent_at=timezone.now(), shared_snapshot=snapshot,
-            client_request_id=values['client_request_id'], submission_fingerprint=fingerprint)
+            client_request_id=values['client_request_id'], submission_fingerprint=fingerprint,
+            specialty_sharing_consent=values['specialty_sharing_consent'])
         WorkflowEvent.objects.create(question=question, actor=patient, action='submit', status='submitted')
         return question

@@ -22,6 +22,16 @@ flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1/
 
 Le backend local conserve sa configuration existante ; les codes email sont écrits dans les journaux si l’envoi console est configuré. La démonstration locale est disponible explicitement avec `--dart-define=DEMO_MODE=true`.
 
+Sur un téléphone Android connecté en USB, activez le débogage USB et établissez le tunnel vers Django avant de lancer l’application en mode debug. Répétez la commande `adb reverse` après une reconnexion si le tunnel a disparu.
+
+```powershell
+adb devices
+adb -s <identifiant-android> reverse tcp:8000 tcp:8000
+flutter run -d <identifiant-android>
+```
+
+Pour une application Android distribuée, renseignez l’adresse HTTPS de l’API avec `--dart-define=API_BASE_URL=https://votre-serveur/api/v1/`.
+
 ## Vérifier
 
 ```powershell
